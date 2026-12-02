@@ -127,6 +127,8 @@ namespace PlayableVehicles
         private const float DownhillFrom = 2f;
         private const float DownhillFull = 5f;
         private const float DownhillExtra = 18f / 3.6f;
+        private const float SpeedLimitBand = 1.5f;
+        private const float LimitBrakeMargin = 0.5f;
         private const int AiRoadWheels = 4;
 
         private struct Wheel
@@ -309,12 +311,16 @@ namespace PlayableVehicles
             float speedLimit = TopSpeed + DownhillExtra * Mathf.Clamp01((downhill - DownhillFrom) / (DownhillFull - DownhillFrom));
             if (Speed > speedLimit)
             {
-                float over = Mathf.Clamp01((Speed - speedLimit) / 2f);
                 for (int s = 0; s < 2; s++)
                 {
-                    brake[s] = Mathf.Max(brake[s], over);
-                    drive[s] -= engine * 0.5f;
+                    drive[s] = 0f;
+                    brake[s] = Mathf.Max(brake[s], Mathf.Clamp01((Speed - speedLimit - LimitBrakeMargin) / 2f));
                 }
+            }
+            else if (Speed > speedLimit - SpeedLimitBand)
+            {
+                float cut = (speedLimit - Speed) / SpeedLimitBand;
+                for (int s = 0; s < 2; s++) drive[s] *= cut;
             }
             Brake = Mathf.Max(brake[0], brake[1]);
 
@@ -399,6 +405,29 @@ namespace PlayableVehicles
             }
             Surface = (Surface)best;
             RadarAlt = Grounded ? 0f : GroundProbe.Height(t, _rb, t.TransformPoint(new Vector3(0f, _spec.TrackBottomY, _spec.TrackZ)), 200f, _hits);
+            EmitContactDust();
+        }
+
+        private const float ContactDustInterval = 0.11f;
+        private int _dustWheel;
+        private float _nextDustTime;
+
+        private void EmitContactDust()
+        {
+            if (_vehicle == null || _wheels == null || _wheels.Length == 0) return;
+            if (!Grounded || OnPaved) return;
+            if (_vehicle.speed <= 2f) return;
+            if (!GameManager.ShowEffects) return;
+            if (Time.time < _nextDustTime) return;
+            _nextDustTime = Time.time + ContactDustInterval;
+            for (int tries = 0; tries < _wheels.Length; tries++)
+            {
+                _dustWheel = (_dustWheel + 1) % _wheels.Length;
+                Wheel wheel = _wheels[_dustWheel];
+                if (!wheel.Contact) continue;
+                _vehicle.ContactDustParticles(wheel.Point);
+                return;
+            }
         }
 
         private static float MaxYawRate(float speed)

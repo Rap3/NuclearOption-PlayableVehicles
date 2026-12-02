@@ -16,6 +16,11 @@ namespace PlayableVehicles
 
         public static void Apply(GroundVehicle vehicle)
         {
+            Apply();
+        }
+
+        public static void Apply()
+        {
             ShowMinimapOnly();
             CleanCombatHud();
             ClearCombatMarkers();

@@ -20,19 +20,32 @@ namespace PlayableVehicles
 
         public static void ServerTick(RemoteDrivers.Session session)
         {
-            GroundVehicle vehicle = session.Vehicle;
-            if (vehicle == null || session.Connection == null || vehicle.weaponStations == null) return;
-            float now = Time.unscaledTime;
-            if (now < session.NextAmmoTime) return;
+            ServerTickUnit(session.Vehicle, session.Connection, ref session.AmmoSent, ref session.AmmoBuild,
+                ref session.AmmoSentCount, ref session.AmmoSentRearm, ref session.NextAmmoTime, ref session.AmmoKeepAliveTime);
+        }
 
-            int count = Mathf.Min(vehicle.weaponStations.Count, 16);
-            if (session.AmmoSent == null || session.AmmoSent.Length != count) session.AmmoSent = new PvStationAmmo[count];
-            if (session.AmmoBuild == null || session.AmmoBuild.Length != count) session.AmmoBuild = new PvStationAmmo[count];
-            bool changed = session.AmmoSentRearm != vehicle.HasRequestedRearm || session.AmmoSentCount != count;
-            PvStationAmmo[] stations = session.AmmoBuild;
+        public static void ServerTickShip(ShipRemoteDriver.Session session)
+        {
+            ServerTickUnit(session.Ship, session.Connection, ref session.AmmoSent, ref session.AmmoBuild,
+                ref session.AmmoSentCount, ref session.AmmoSentRearm, ref session.NextAmmoTime, ref session.AmmoKeepAliveTime);
+        }
+
+        private static void ServerTickUnit(Unit unit, INetworkPlayer connection,
+            ref PvStationAmmo[] sent, ref PvStationAmmo[] build, ref int sentCount, ref bool sentRearm,
+            ref float nextAmmoTime, ref float keepAliveTime)
+        {
+            if (unit == null || connection == null || unit.weaponStations == null) return;
+            float now = Time.unscaledTime;
+            if (now < nextAmmoTime) return;
+
+            int count = Mathf.Min(unit.weaponStations.Count, 16);
+            if (sent == null || sent.Length != count) sent = new PvStationAmmo[count];
+            if (build == null || build.Length != count) build = new PvStationAmmo[count];
+            bool changed = sentRearm != unit.HasRequestedRearm || sentCount != count;
+            PvStationAmmo[] stations = build;
             for (int i = 0; i < count; i++)
             {
-                View v = Local(vehicle.weaponStations[i]);
+                View v = Local(unit.weaponStations[i]);
                 stations[i] = new PvStationAmmo
                 {
                     Loaded = Clamp16(v.Loaded),
@@ -41,22 +54,22 @@ namespace PlayableVehicles
                     Reloading = v.Reloading,
                     ReloadProgress = (byte)Mathf.Clamp(Mathf.RoundToInt(v.ReloadProgress * 255f), 0, 255),
                 };
-                PvStationAmmo old = session.AmmoSent[i];
+                PvStationAmmo old = sent[i];
                 if (old.Loaded != stations[i].Loaded || old.Total != stations[i].Total || old.Ammo != stations[i].Ammo
                     || old.Reloading != stations[i].Reloading || old.ReloadProgress != stations[i].ReloadProgress) changed = true;
             }
-            if (!changed && now < session.AmmoKeepAliveTime) return;
+            if (!changed && now < keepAliveTime) return;
 
-            session.AmmoBuild = session.AmmoSent;
-            session.AmmoSent = stations;
-            session.AmmoSentCount = count;
-            session.AmmoSentRearm = vehicle.HasRequestedRearm;
-            session.NextAmmoTime = now + MinInterval;
-            session.AmmoKeepAliveTime = now + MaxInterval;
-            session.Connection.Send(new PvAmmoState
+            build = sent;
+            sent = stations;
+            sentCount = count;
+            sentRearm = unit.HasRequestedRearm;
+            nextAmmoTime = now + MinInterval;
+            keepAliveTime = now + MaxInterval;
+            connection.Send(new PvAmmoState
             {
-                VehicleId = vehicle.persistentID.Id,
-                RearmRequested = vehicle.HasRequestedRearm,
+                VehicleId = unit.persistentID.Id,
+                RearmRequested = unit.HasRequestedRearm,
                 Stations = stations,
             }, Channel.Unreliable);
         }
@@ -73,12 +86,20 @@ namespace PlayableVehicles
 
         public static void OnAmmoState(INetworkPlayer _, PvAmmoState message)
         {
-            GroundVehicle vehicle = VehicleSession.Vehicle;
-            if (!VehicleSession.IsClientDriver || (object)vehicle == null || vehicle.persistentID.Id != message.VehicleId) return;
+            Unit unit = DrivenUnit();
+            if (unit == null || unit.persistentID.Id != message.VehicleId) return;
             _vehicleId = message.VehicleId;
             _stations = message.Stations;
             _rearmRequested = message.RearmRequested;
             _time = Time.unscaledTime;
+        }
+
+        public static void ClientReset()
+        {
+            _vehicleId = 0u;
+            _stations = null;
+            _rearmRequested = false;
+            _time = float.NegativeInfinity;
         }
 
         public static void Clear()
@@ -89,23 +110,32 @@ namespace PlayableVehicles
             _time = float.NegativeInfinity;
         }
 
-        private static bool HasRemote(GroundVehicle vehicle)
+        private static bool HasRemote(Unit unit)
         {
-            return VehicleSession.IsClientDriver && vehicle != null && _stations != null
-                && vehicle.persistentID.Id == _vehicleId && Time.unscaledTime - _time < StaleAfter;
+            return IsClientDriver && unit != null && _stations != null
+                && unit.persistentID.Id == _vehicleId && Time.unscaledTime - _time < StaleAfter;
         }
 
-        public static bool RearmRequested(GroundVehicle vehicle)
+        private static bool IsClientDriver => VehicleSession.IsClientDriver || ShipSession.IsClientDriver;
+
+        private static Unit DrivenUnit()
         {
-            if (vehicle == null) return false;
-            return HasRemote(vehicle) ? _rearmRequested : vehicle.HasRequestedRearm;
+            if (VehicleSession.IsClientDriver) return VehicleSession.Vehicle;
+            if (ShipSession.IsClientDriver) return ShipSession.Ship;
+            return null;
         }
 
-        public static View Of(GroundVehicle vehicle, WeaponStation station)
+        public static bool RearmRequested(Unit unit)
         {
-            if (station != null && HasRemote(vehicle))
+            if (unit == null) return false;
+            return HasRemote(unit) ? _rearmRequested : unit.HasRequestedRearm;
+        }
+
+        public static View Of(Unit unit, WeaponStation station)
+        {
+            if (station != null && HasRemote(unit))
             {
-                int index = vehicle.weaponStations.IndexOf(station);
+                int index = unit.weaponStations.IndexOf(station);
                 if (index >= 0 && index < _stations.Length)
                 {
                     PvStationAmmo s = _stations[index];
@@ -138,9 +168,9 @@ namespace PlayableVehicles
             return view;
         }
 
-        public static string ReadoutOf(GroundVehicle vehicle, WeaponStation station)
+        public static string ReadoutOf(Unit unit, WeaponStation station)
         {
-            return HasRemote(vehicle) ? Readout(Of(vehicle, station)) : station.GetAmmoReadout();
+            return HasRemote(unit) ? Readout(Of(unit, station)) : station.GetAmmoReadout();
         }
 
         public static string Readout(View view)

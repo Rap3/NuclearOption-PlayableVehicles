@@ -12,16 +12,16 @@ namespace PlayableVehicles
         private static readonly Vector3 CapturePoint = new Vector3(0f, 9000f, 0f);
         private static readonly Quaternion ViewRotation = Quaternion.Euler(22f, 215f, 0f);
 
-        private static readonly Dictionary<VehicleDefinition, Texture2D> _cache = new Dictionary<VehicleDefinition, Texture2D>();
-        private static readonly Queue<VehicleDefinition> _queue = new Queue<VehicleDefinition>();
-        private static readonly HashSet<VehicleDefinition> _queued = new HashSet<VehicleDefinition>();
-        private static readonly HashSet<VehicleDefinition> _failed = new HashSet<VehicleDefinition>();
+        private static readonly Dictionary<UnitDefinition, Texture2D> _cache = new Dictionary<UnitDefinition, Texture2D>();
+        private static readonly Queue<UnitDefinition> _queue = new Queue<UnitDefinition>();
+        private static readonly HashSet<UnitDefinition> _queued = new HashSet<UnitDefinition>();
+        private static readonly HashSet<UnitDefinition> _failed = new HashSet<UnitDefinition>();
 
         private static Camera _camera;
         private static Light _light;
         private static RenderTexture _target;
 
-        public static Texture2D Get(VehicleDefinition definition)
+        public static Texture2D Get(UnitDefinition definition)
         {
             if (definition == null) return null;
             if (_cache.TryGetValue(definition, out Texture2D texture) && texture != null) return texture;
@@ -34,7 +34,7 @@ namespace PlayableVehicles
         {
             for (int i = 0; i < PerFrame && _queue.Count > 0; i++)
             {
-                VehicleDefinition definition = _queue.Dequeue();
+                UnitDefinition definition = _queue.Dequeue();
                 _queued.Remove(definition);
                 try
                 {
@@ -50,7 +50,7 @@ namespace PlayableVehicles
             }
         }
 
-        private static Texture2D Render(VehicleDefinition definition)
+        private static Texture2D Render(UnitDefinition definition)
         {
             if (!EnsureRig()) return null;
 

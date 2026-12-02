@@ -264,8 +264,6 @@ namespace PlayableVehicles
         private static Unit FindTarget(TurretController turrets, GroundVehicle vehicle)
         {
             FactionHQ hq = vehicle.NetworkHQ;
-            if (IsTarget(turrets.LockedTarget, hq)) return turrets.LockedTarget;
-
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             if (map != null && map.selectedIcons != null)
             {
@@ -274,6 +272,8 @@ namespace PlayableVehicles
                     if (map.selectedIcons[i] is UnitMapIcon icon && IsTarget(icon.unit, hq)) return icon.unit;
                 }
             }
+
+            if (IsTarget(turrets.LockedTarget, hq)) return turrets.LockedTarget;
 
             CombatHUD combatHud = SceneSingleton<CombatHUD>.i;
             List<Unit> targets = combatHud != null ? combatHud.GetTargetList() : null;

@@ -12,6 +12,53 @@ namespace PlayableVehicles
         public uint VehicleId;
     }
 
+    internal struct PvDeployFobRequest
+    {
+        public uint VehicleId;
+    }
+
+    internal struct PvPackFobRequest
+    {
+        public uint BuildingId;
+    }
+
+    internal struct PvFobState
+    {
+        public uint BuildingId;
+        public bool Active;
+    }
+
+    internal struct PvShipEnterRequest
+    {
+        public uint ShipId;
+    }
+
+    internal struct PvShipExitRequest
+    {
+        public uint ShipId;
+    }
+
+    internal struct PvShipInput
+    {
+        public uint ShipId;
+        public float Throttle;
+        public float Steer;
+        public float AimX;
+        public float AimY;
+        public float AimZ;
+        public float AimDirX;
+        public float AimDirY;
+        public float AimDirZ;
+        public bool HasAimHit;
+        public bool Fire;
+        public byte Station;
+        public byte TurretMode;
+        public uint LockId;
+        public ushort Seq;
+        public float ClientTime;
+        public ushort RttMs;
+    }
+
     internal enum PvReply : byte
     {
         Granted,
@@ -30,9 +77,15 @@ namespace PlayableVehicles
         public PvReply Reply;
     }
 
+    internal struct PvShipSessionReply
+    {
+        public uint ShipId;
+        public PvReply Reply;
+    }
+
     internal static class PvProtocol
     {
-        public const byte Version = 10;
+        public const byte Version = 14;
         public const byte Legacy = 1;
         public const byte FirstVersioned = 2;
     }
@@ -149,6 +202,15 @@ namespace PlayableVehicles
         public float FreeAimZ;
     }
 
+    internal struct PvShipTurretAim
+    {
+        public uint ShipId;
+        public byte Station;
+        public float AimX;
+        public float AimY;
+        public float AimZ;
+    }
+
     internal struct PvHit
     {
         public uint TargetId;
@@ -184,6 +246,21 @@ namespace PlayableVehicles
         public VehicleShop.Result Result;
         public ushort VehicleIndex;
         public uint VehicleId;
+        public float Wait;
+    }
+
+    internal struct PvShipPurchaseRequest
+    {
+        public uint AirbaseId;
+        public ushort ShipIndex;
+        public bool Deploy;
+    }
+
+    internal struct PvShipPurchaseReply
+    {
+        public VehicleShop.Result Result;
+        public ushort ShipIndex;
+        public uint ShipId;
         public float Wait;
     }
 
@@ -265,12 +342,81 @@ namespace PlayableVehicles
             Writer<PvExitRequest>.Write = (w, m) => w.WriteUInt32(m.VehicleId);
             Reader<PvExitRequest>.Read = r => new PvExitRequest { VehicleId = r.ReadUInt32() };
 
+            Writer<PvShipEnterRequest>.Write = (w, m) => w.WriteUInt32(m.ShipId);
+            Reader<PvShipEnterRequest>.Read = r => new PvShipEnterRequest { ShipId = r.ReadUInt32() };
+
+            Writer<PvShipExitRequest>.Write = (w, m) => w.WriteUInt32(m.ShipId);
+            Reader<PvShipExitRequest>.Read = r => new PvShipExitRequest { ShipId = r.ReadUInt32() };
+
+            Writer<PvShipInput>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.ShipId);
+                w.WriteSingle(m.Throttle);
+                w.WriteSingle(m.Steer);
+                w.WriteSingle(m.AimX);
+                w.WriteSingle(m.AimY);
+                w.WriteSingle(m.AimZ);
+                w.WriteSingle(m.AimDirX);
+                w.WriteSingle(m.AimDirY);
+                w.WriteSingle(m.AimDirZ);
+                w.WriteBoolean(m.HasAimHit);
+                w.WriteBoolean(m.Fire);
+                w.WriteByte(m.Station);
+                w.WriteUInt32(m.LockId);
+                w.WriteUInt16(m.Seq);
+                w.WriteSingle(m.ClientTime);
+                w.WriteUInt16(m.RttMs);
+            };
+            Reader<PvShipInput>.Read = r => new PvShipInput
+            {
+                ShipId = r.ReadUInt32(),
+                Throttle = r.ReadSingle(),
+                Steer = r.ReadSingle(),
+                AimX = r.ReadSingle(),
+                AimY = r.ReadSingle(),
+                AimZ = r.ReadSingle(),
+                AimDirX = r.ReadSingle(),
+                AimDirY = r.ReadSingle(),
+                AimDirZ = r.ReadSingle(),
+                HasAimHit = r.ReadBoolean(),
+                Fire = r.ReadBoolean(),
+                Station = r.ReadByte(),
+                LockId = r.ReadUInt32(),
+                Seq = r.ReadUInt16(),
+                ClientTime = r.ReadSingle(),
+                RttMs = r.ReadUInt16(),
+            };
+
             Writer<PvSessionReply>.Write = (w, m) =>
             {
                 w.WriteUInt32(m.VehicleId);
                 w.WriteByte((byte)m.Reply);
             };
             Reader<PvSessionReply>.Read = r => new PvSessionReply { VehicleId = r.ReadUInt32(), Reply = (PvReply)r.ReadByte() };
+
+            Writer<PvShipSessionReply>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.ShipId);
+                w.WriteByte((byte)m.Reply);
+            };
+            Reader<PvShipSessionReply>.Read = r => new PvShipSessionReply { ShipId = r.ReadUInt32(), Reply = (PvReply)r.ReadByte() };
+
+            Writer<PvShipTurretAim>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.ShipId);
+                w.WriteByte(m.Station);
+                w.WriteSingle(m.AimX);
+                w.WriteSingle(m.AimY);
+                w.WriteSingle(m.AimZ);
+            };
+            Reader<PvShipTurretAim>.Read = r => new PvShipTurretAim
+            {
+                ShipId = r.ReadUInt32(),
+                Station = r.ReadByte(),
+                AimX = r.ReadSingle(),
+                AimY = r.ReadSingle(),
+                AimZ = r.ReadSingle(),
+            };
 
             Writer<PvInput>.Write = (w, m) =>
             {
@@ -501,6 +647,34 @@ namespace PlayableVehicles
                 Wait = r.ReadSingle(),
             };
 
+            Writer<PvShipPurchaseRequest>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.AirbaseId);
+                w.WriteUInt16(m.ShipIndex);
+                w.WriteBoolean(m.Deploy);
+            };
+            Reader<PvShipPurchaseRequest>.Read = r => new PvShipPurchaseRequest
+            {
+                AirbaseId = r.ReadUInt32(),
+                ShipIndex = r.ReadUInt16(),
+                Deploy = r.ReadBoolean(),
+            };
+
+            Writer<PvShipPurchaseReply>.Write = (w, m) =>
+            {
+                w.WriteByte((byte)m.Result);
+                w.WriteUInt16(m.ShipIndex);
+                w.WriteUInt32(m.ShipId);
+                w.WriteSingle(m.Wait);
+            };
+            Reader<PvShipPurchaseReply>.Read = r => new PvShipPurchaseReply
+            {
+                Result = (VehicleShop.Result)r.ReadByte(),
+                ShipIndex = r.ReadUInt16(),
+                ShipId = r.ReadUInt32(),
+                Wait = r.ReadSingle(),
+            };
+
             Writer<PvServerRules>.Write = (w, m) => w.WriteByte((byte)m.Access);
             Reader<PvServerRules>.Read = r => new PvServerRules { Access = (VehicleAccessMode)r.ReadByte() };
 
@@ -573,7 +747,12 @@ namespace PlayableVehicles
 
             MessagePacker.RegisterMessage<PvEnterRequest>();
             MessagePacker.RegisterMessage<PvExitRequest>();
+            MessagePacker.RegisterMessage<PvShipEnterRequest>();
+            MessagePacker.RegisterMessage<PvShipExitRequest>();
+            MessagePacker.RegisterMessage<PvShipInput>();
             MessagePacker.RegisterMessage<PvSessionReply>();
+            MessagePacker.RegisterMessage<PvShipSessionReply>();
+            MessagePacker.RegisterMessage<PvShipTurretAim>();
             MessagePacker.RegisterMessage<PvInput>();
             MessagePacker.RegisterMessage<PvHello>();
             MessagePacker.RegisterMessage<PvVersion>();
@@ -582,6 +761,8 @@ namespace PlayableVehicles
             MessagePacker.RegisterMessage<PvDriver>();
             MessagePacker.RegisterMessage<PvPurchaseRequest>();
             MessagePacker.RegisterMessage<PvPurchaseReply>();
+            MessagePacker.RegisterMessage<PvShipPurchaseRequest>();
+            MessagePacker.RegisterMessage<PvShipPurchaseReply>();
             MessagePacker.RegisterMessage<PvSellRequest>();
             MessagePacker.RegisterMessage<PvSellReply>();
             MessagePacker.RegisterMessage<PvServerRules>();
@@ -595,6 +776,26 @@ namespace PlayableVehicles
             MessagePacker.RegisterMessage<PvInputEcho>();
             MessagePacker.RegisterMessage<PvIncomingHit>();
             MessagePacker.RegisterMessage<PvAmmoState>();
+            MessagePacker.RegisterMessage<PvDeployFobRequest>();
+            MessagePacker.RegisterMessage<PvPackFobRequest>();
+            MessagePacker.RegisterMessage<PvFobState>();
+
+            Writer<PvDeployFobRequest>.Write = (w, m) => w.WriteUInt32(m.VehicleId);
+            Reader<PvDeployFobRequest>.Read = r => new PvDeployFobRequest { VehicleId = r.ReadUInt32() };
+
+            Writer<PvPackFobRequest>.Write = (w, m) => w.WriteUInt32(m.BuildingId);
+            Reader<PvPackFobRequest>.Read = r => new PvPackFobRequest { BuildingId = r.ReadUInt32() };
+
+            Writer<PvFobState>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.BuildingId);
+                w.WriteBoolean(m.Active);
+            };
+            Reader<PvFobState>.Read = r => new PvFobState
+            {
+                BuildingId = r.ReadUInt32(),
+                Active = r.ReadBoolean(),
+            };
         }
 
         public static string Describe(PvReply reply)

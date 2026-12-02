@@ -9,16 +9,22 @@ namespace PlayableVehicles
             ModLog.Info("Mission reset: clearing mod state");
 
             Step("VehicleSession", VehicleSession.Reset);
+            Step("ShipSession", ShipSession.Reset);
             Step("HudOverrides", HudOverrides.Reset);
             Step("AircraftAutopilot", AircraftAutopilot.Disengage);
             Step("RemoteDrivers", RemoteDrivers.EndAll);
+            Step("ShipRemoteDriver", ShipRemoteDriver.EndAll);
             Step("KillCredit", KillCredit.Reset);
             Step("ControlRegistry", ControlRegistry.Reset);
             Step("PointDefence", PointDefence.Reset);
             Step("ArtilleryAi", ArtilleryAi.Reset);
+            Step("ShipSupplyRepair", ShipSupplyRepair.Reset);
+            Step("FobSystem", FobSystem.Reset);
             Step("RadarLinkWatchdog", RadarLinkWatchdog.Reset);
             Step("VehicleSupply", VehicleSupply.Reset);
+            Step("ShipShop", ShipShop.Reset);
             Step("TurretSync", TurretSync.ClientReset);
+            Step("ShipTurretSync", ShipTurretSync.ClientReset);
             Step("HitFeedback", HitFeedback.Clear);
             Step("AmmoSync", AmmoSync.Clear);
             Step("ShotPrediction", ShotPrediction.Clear);
@@ -31,8 +37,10 @@ namespace PlayableVehicles
             Step("OwnVehicleMarkers", OwnVehicleMarkers.Reset);
             Step("DepotMarkers", DepotMarkers.Reset);
             Step("FireControlPanel", FireControlPanel.Reset);
+            Step("ShipFireControlPanel", ShipFireControlPanel.Reset);
             Step("SpawnScreen", SpawnScreen.Reset);
             Step("PurchasePanel", PurchasePanel.Reset);
+            Step("ShipPurchasePanel", ShipPurchasePanel.Reset);
             Step("VehicleSelectionMenu", VehicleSelectionMenu.Reset);
             Step("PurchaseClient", PurchaseClient.Reset);
             Step("PurchaseServer", PurchaseServer.Reset);

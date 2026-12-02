@@ -64,6 +64,8 @@ namespace PlayableVehicles
         public static AccessTools.FieldRef<SpeedGauge, TextMeshProUGUI> SpeedGaugeText { get; private set; }
         public static AccessTools.FieldRef<SpeedGauge, TextMeshProUGUI> SpeedGaugeOverspeed { get; private set; }
         public static AccessTools.FieldRef<Altitude, TextMeshProUGUI> AltitudeRadarText { get; private set; }
+        public static AccessTools.FieldRef<Radar, List<Missile>> RadarGuidedMissiles { get; private set; }
+        public static AccessTools.FieldRef<TargetDetector, bool> TargetDetectorDisabled { get; private set; }
         public static AccessTools.FieldRef<Altitude, TextMeshProUGUI> AltitudeAbsText { get; private set; }
         public static AccessTools.FieldRef<Bearing, TextMeshProUGUI> BearingText { get; private set; }
         public static AccessTools.FieldRef<FlightHud, RawImage> FlightHudCompass { get; private set; }
@@ -81,6 +83,9 @@ namespace PlayableVehicles
         public static AccessTools.FieldRef<WeaponStatus, RectTransform> WeaponStatusReload { get; private set; }
         public static AccessTools.FieldRef<WeaponStatus, RectTransform> WeaponStatusPanel { get; private set; }
         public static AccessTools.FieldRef<Unit, Dictionary<PersistentID, float>> UnitDamageCredit { get; private set; }
+        public static AccessTools.FieldRef<ShipPart, float> ShipPartDisplacement { get; private set; }
+        public static AccessTools.FieldRef<ShipPart, float> ShipPartLeakRate { get; private set; }
+        public static AccessTools.FieldRef<ShipPart, bool> ShipPartSubmerged { get; private set; }
         public static AccessTools.FieldRef<FuelGauge, Image> FuelGaugeBar { get; private set; }
         public static AccessTools.FieldRef<FuelGauge, Image> FuelGaugePointer { get; private set; }
         public static AccessTools.FieldRef<FuelGauge, TextMeshProUGUI> FuelGaugeReading { get; private set; }
@@ -296,6 +301,8 @@ namespace PlayableVehicles
             SpeedGaugeText = OptionalField<SpeedGauge, TextMeshProUGUI>("airspeedDisplay");
             SpeedGaugeOverspeed = OptionalField<SpeedGauge, TextMeshProUGUI>("overspeedDisplay");
             AltitudeRadarText = OptionalField<Altitude, TextMeshProUGUI>("radarAlt");
+            RadarGuidedMissiles = OptionalField<Radar, List<Missile>>("guidedMissiles");
+            TargetDetectorDisabled = OptionalField<TargetDetector, bool>("disabled");
             AltitudeAbsText = OptionalField<Altitude, TextMeshProUGUI>("absAlt");
             BearingText = OptionalField<Bearing, TextMeshProUGUI>("bearing");
             FlightHudCompass = OptionalField<FlightHud, RawImage>("compass");
@@ -313,6 +320,9 @@ namespace PlayableVehicles
             WeaponStatusReload = OptionalField<WeaponStatus, RectTransform>("reloadProgress");
             WeaponStatusPanel = OptionalField<WeaponStatus, RectTransform>("panel");
             UnitDamageCredit = OptionalField<Unit, Dictionary<PersistentID, float>>("damageCredit");
+            ShipPartDisplacement = OptionalField<ShipPart, float>("displacement");
+            ShipPartLeakRate = OptionalField<ShipPart, float>("leakRate");
+            ShipPartSubmerged = OptionalField<ShipPart, bool>("submerged");
             FuelGaugeBar = OptionalField<FuelGauge, Image>("fuelBar");
             FuelGaugePointer = OptionalField<FuelGauge, Image>("fuelPointer");
             FuelGaugeReading = OptionalField<FuelGauge, TextMeshProUGUI>("fuelReading");
@@ -331,8 +341,7 @@ namespace PlayableVehicles
             SeekerTargetUnit = OptionalField<MissileSeeker, Unit>("targetUnit");
             InertialSeekerUseDatalink = OptionalField<InertialSeekerShell, bool>("useDatalink");
             InertialSeekerUseLaser = OptionalField<InertialSeekerShell, bool>("useLaser");
-            CombatHudThreatList = OptionalField<CombatHUD, ThreatList>("threatList");
-            ThreatListItemPrefab = OptionalField<ThreatList, GameObject>("threatItemPrefab");
+            CombatHudThreatList = OptionalField<CombatHUD, ThreatList>("threatList");            ThreatListItemPrefab = OptionalField<ThreatList, GameObject>("threatItemPrefab");
             ThreatItemText = OptionalField<ThreatItem, Text>("text");
             _threatAlarmTypes = AccessTools.Field(typeof(ThreatList), "alarmTypes");
             Type alarmType = AccessTools.Inner(typeof(ThreatList), "MissileAlarm");

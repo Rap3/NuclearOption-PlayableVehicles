@@ -22,13 +22,51 @@ namespace PlayableVehicles
             return true;
         }
 
+        public static bool HasOptic(Unit vehicle)
+        {
+            if (vehicle is GroundVehicle ground) return HasOptic(ground);
+            ShipWeapons weapons = ShipDriver.WeaponsFor(vehicle);
+            return weapons != null && weapons.HasSight;
+        }
+
+        public static bool TryGetOpticPoint(Unit vehicle, out Vector3 position)
+        {
+            if (vehicle is GroundVehicle ground) return TryGetOpticPoint(ground, out position);
+            if (vehicle is Ship)
+            {
+                ShipWeapons weapons = ShipDriver.WeaponsFor(vehicle);
+                if (weapons != null) return weapons.TryGetSight(out position);
+            }
+            position = default;
+            return false;
+        }
+
+        public static void ApplyOcclusion(Unit vehicle)
+        {
+            if (vehicle is GroundVehicle ground) ApplyOcclusion(ground);
+        }
+
         public static bool HasOptic(GroundVehicle vehicle)
         {
             if (vehicle == null) return false;
             VehicleDriver driver = VehicleSession.Driver;
             TurretController turrets = driver != null ? driver.Turrets : null;
             if (turrets == null || turrets.PrimaryTurret == null) return false;
+            if (!HasCannon(vehicle)) return false;
             return ModConfig.SightForArtillery.Value || !IsArtillery(vehicle, turrets);
+        }
+
+        private static bool HasCannon(GroundVehicle vehicle)
+        {
+            var stations = vehicle.weaponStations;
+            if (stations == null) return false;
+            for (int i = 0; i < stations.Count; i++)
+            {
+                WeaponStation station = stations[i];
+                if (station == null) continue;
+                if (Ballistics.TryGetGunProfile(station, null, out _)) return true;
+            }
+            return false;
         }
 
         public static int HiddenCount => Hidden.Count;
@@ -68,7 +106,7 @@ namespace PlayableVehicles
         }
 
         private static Renderer[] _hideInSight = new Renderer[0];
-        private static GroundVehicle _hideOwner;
+        private static Unit _hideOwner;
         private static readonly List<Renderer> Hidden = new List<Renderer>();
 
         public static void ApplyOcclusion(GroundVehicle vehicle)
@@ -115,7 +153,7 @@ namespace PlayableVehicles
             _hideOwner = null;
         }
 
-        private static Transform FindScanner(Transform turret)
+        public static Transform FindScanner(Transform turret)
         {
             for (int i = 0; i < turret.childCount; i++)
             {

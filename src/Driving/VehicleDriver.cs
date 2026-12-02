@@ -602,12 +602,15 @@ namespace PlayableVehicles
                 return;
             }
 
-            if (!Static) GameAccess.GroundVehicleUpdate(_vehicle);
             if (_useOwn)
             {
                 if (!GameplayUI.GameIsPaused && _own is TrackedDrive tracked) _trackAnimator.Tick(tracked.TrackSpeedLeft, tracked.TrackSpeedRight);
                 if (!GameplayUI.GameIsPaused) _wheelAnimator.Tick(_own.Speed);
                 _engineSound.Tick(_vehicle, _own);
+            }
+            else if (!Static)
+            {
+                GameAccess.GroundVehicleUpdate(_vehicle);
             }
 
             if (_vehicle.disabled) return;
@@ -619,7 +622,7 @@ namespace PlayableVehicles
             }
 
             ReadLocalInput();
-            if (InputGate.GameplayInputAllowed && InputGate.KeyDown(ModConfig.DeployKey.Value)) DeployAction();
+            if (InputGate.GameplayInputAllowed && (InputGate.KeyDown(ModConfig.DeployKey.Value) || InputGate.ActionDown(GameActions.Gear))) DeployAction();
 
             if (Mode == DriveMode.Local) Turrets.TryFire();
             else
@@ -635,6 +638,7 @@ namespace PlayableVehicles
             if (Static) ModLog.Notify(_vehicle.unitName + " deploys by itself while standing");
             else if (Towing.IsTractor(_vehicle)) Towing.Toggle(_vehicle, this);
             else if (Cargo.IsFlatbed(_vehicle)) Cargo.Toggle(_vehicle, this);
+            else if (FobSystem.IsFobTruck(_vehicle)) FobSystem.Toggle(_vehicle, this);
             else VehicleDeploy.Toggle(_vehicle, this);
         }
 

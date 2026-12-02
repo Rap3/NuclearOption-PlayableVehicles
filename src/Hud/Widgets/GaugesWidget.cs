@@ -70,14 +70,25 @@ namespace PlayableVehicles
             }
             context.SpeedBoxRight = -side + _speedRoot.rect.width * _speedRoot.localScale.x * (1f - _speedRoot.pivot.x);
 
-            string speed = _speedText.Get(Mathf.Abs(context.Vehicle.speed));
+            string speed = _speedText.Get(Mathf.Abs(context.Unit.speed));
             if (_speed.text != speed) _speed.text = speed;
             _speed.color = HudStyle.Normal;
-            UpdateRange(context.Turrets);
+            UpdateRange(context);
         }
 
-        private void UpdateRange(TurretController turrets)
+        private void UpdateRange(HudContext context)
         {
+            if (context.Ship != null)
+            {
+                UpdateShipRange();
+                return;
+            }
+            TurretController turrets = context.Turrets;
+            if (turrets == null)
+            {
+                Set("---", "", HudStyle.Normal);
+                return;
+            }
             if (turrets.Range == TurretController.RangeState.Unknown)
             {
                 Set("---", "", HudStyle.Normal);
@@ -100,6 +111,23 @@ namespace PlayableVehicles
                     Set(distance, "IN RANGE", HudStyle.Normal);
                     break;
             }
+        }
+
+        private void UpdateShipRange()
+        {
+            ShipWeapons weapons = ShipSession.Weapons;
+            if (weapons == null || !weapons.HasSight)
+            {
+                Set("---", "", HudStyle.Normal);
+                return;
+            }
+            float distance = weapons.AimDistance;
+            string reading = distance > 1f ? _distanceText.Get(distance) : "---";
+            bool outOfReach = weapons.SelectedReach > 1f && distance > weapons.SelectedReach;
+            bool outOfRange = weapons.SelectedMaxRange > 1f && distance > weapons.SelectedMaxRange;
+            if (outOfReach) Set(reading, "OUT OF REACH", HudStyle.Alert);
+            else if (outOfRange) Set(reading, "OUT OF RANGE", HudStyle.Alert);
+            else Set(reading, "IN RANGE", HudStyle.Normal);
         }
 
         private void Set(string range, string status, Color color)

@@ -15,12 +15,19 @@ namespace PlayableVehicles
         public static ConfigEntry<KeyCode> DeployKey { get; private set; }
         public static ConfigEntry<KeyCode> FireControlKey { get; private set; }
         public static ConfigEntry<KeyCode> ProjectileCamKey { get; private set; }
+        public static ConfigEntry<KeyCode> BinocularKey { get; private set; }
         public static ConfigEntry<KeyCode> ForwardKey { get; private set; }
         public static ConfigEntry<KeyCode> ReverseKey { get; private set; }
         public static ConfigEntry<KeyCode> LeftKey { get; private set; }
         public static ConfigEntry<KeyCode> RightKey { get; private set; }
         public static ConfigEntry<float> StickDeadZone { get; private set; }
         public static ConfigEntry<bool> GameViewControls { get; private set; }
+        public static ConfigEntry<bool> ShipThrottleStick { get; private set; }
+        public static ConfigEntry<bool> ShipAutoStop { get; private set; }
+        public static ConfigEntry<float> NavalCooldown { get; private set; }
+        public static ConfigEntry<KeyCode> ShipBridgeKey { get; private set; }
+        public static ConfigEntry<bool> ShipCameraRoll { get; private set; }
+        public static ConfigEntry<bool> ShipDynamicFov { get; private set; }
 
         public static ConfigEntry<VehicleAccessMode> VehicleAccess { get; private set; }
         public static ConfigEntry<bool> HostFollowsAccess { get; private set; }
@@ -54,6 +61,7 @@ namespace PlayableVehicles
         public static ConfigEntry<float> CameraMaxDistance { get; private set; }
         public static ConfigEntry<float> SightZoomDefault { get; private set; }
         public static ConfigEntry<float> SightZoomMax { get; private set; }
+        public static ConfigEntry<float> BinocularZoom { get; private set; }
         public static ConfigEntry<float> ShakeScale { get; private set; }
         public static ConfigEntry<float> CameraMaxLookUp { get; private set; }
         public static ConfigEntry<float> VehicleOffsetMultiplier { get; private set; }
@@ -98,6 +106,9 @@ namespace PlayableVehicles
                 "Projectile camera while driving: press once to arm - the next shell, bullet or missile fired from your " +
                 "vehicle takes the camera (the first round of a burst), press again to cancel. The camera returns to the " +
                 "vehicle when the projectile's flight ends");
+        BinocularKey = config.Bind("Controls", "BinocularKey", KeyCode.LeftShift,
+            "Binocular while driving: hold to look through the old third-person zoom (works on every vehicle). The gun " +
+            "sight is toggled with the game's Free Look button and only works on vehicles with a cannon");
             ForwardKey = config.Bind("Controls", "ForwardKey", KeyCode.W, "Throttle");
             ReverseKey = config.Bind("Controls", "ReverseKey", KeyCode.S, "Brake / reverse");
             LeftKey = config.Bind("Controls", "LeftKey", KeyCode.A, "Steer left");
@@ -108,9 +119,25 @@ namespace PlayableVehicles
                 new AcceptableValueRange<float>(0f, 0.9f)));
             GameViewControls = config.Bind("Controls", "GameViewControls", true,
                 "Use the game's camera controls in vehicles: Pan View / Tilt View (mouse, numpad, gamepad), Zoom View " +
-                "(mouse wheel), Free Look for the gun sight (RMB), with the sensitivity and inversion from the game's control " +
-                "settings. false - the mod's own mouse look (sensitivity from MouseSensitivityX/Y in [Camera], gun sight on RMB)");
-
+                "(mouse wheel), Free Look to toggle the gun sight (RMB, vehicles with a cannon only) and BinocularKey to look " +
+                "through the old third-person binocular (any vehicle), with the sensitivity and inversion from the game's " +
+                "control settings. false - the mod's own mouse look (sensitivity from MouseSensitivityX/Y in [Camera])");
+            ShipThrottleStick = config.Bind("Ships", "ThrottleStick", true,
+                "Ship throttle holds where you leave it, like a real engine telegraph: Throttle and Brake/Reverse keys move " +
+                "the set throttle and releasing them keeps it, with a detent at 0% - to reverse you release and press again. " +
+                "false - hold the keys to apply throttle, the same as ground vehicles");
+            ShipAutoStop = config.Bind("Ships", "AutoStop", true,
+                "Holding Throttle and Brake/Reverse together on a ship applies full counter throttle and slows the ship to a " +
+                "dead stop, then idles at 0%");
+            NavalCooldown = config.Bind("Ships", "NavalCooldown", 30f,
+                new ConfigDescription("Cooldown between ship purchases per player (seconds). Set by the host",
+                    new AcceptableValueRange<float>(0f, 600f)));
+            ShipBridgeKey = config.Bind("Ships", "BridgeCameraKey", KeyCode.C,
+                "Toggle bridge view camera while commanding a ship (also available in the ship radial menu)");
+            ShipCameraRoll = config.Bind("Ships", "CameraRoll", true,
+                "Subtle horizon roll with ship turning and wave roll in third-person and bridge views");
+            ShipDynamicFov = config.Bind("Ships", "DynamicFov", true,
+                "Widen ship camera FOV slightly with speed for a better sense of motion");
             Enabled = config.Bind("Server", "Enabled", true,
                 "Master switch, set by the host (ignored on clients). false - the mod's vehicle features are off for " +
                 "everyone: no getting into vehicles, no buying or selling at depots and airbases, the GROUND spawn mode is " +
@@ -205,6 +232,9 @@ namespace PlayableVehicles
                     new AcceptableValueRange<float>(1f, 20f)));
             SightZoomMax = config.Bind("Camera", "SightZoomMax", 12f,
                 new ConfigDescription("Maximum gun sight magnification, x", new AcceptableValueRange<float>(2f, 20f)));
+        BinocularZoom = config.Bind("Camera", "BinocularZoom", 2f,
+            new ConfigDescription("Binocular magnification while held (mouse wheel zooms from here up to SightZoomMax)",
+            new AcceptableValueRange<float>(1f, 10f)));
             ShakeScale = config.Bind("Camera", "ShakeScale", 1f,
                 new ConfigDescription("Camera shake from shots, hits and nearby explosions (0 - no shake)",
                     new AcceptableValueRange<float>(0f, 2f)));

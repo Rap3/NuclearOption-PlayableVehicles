@@ -10,7 +10,7 @@ namespace PlayableVehicles
 
         private static bool Prefix(CombatHUD __instance)
         {
-            if (!VehicleSession.IsActive) return true;
+            if (!VehicleSession.IsActive && !ShipSession.IsActive) return true;
 
             try
             {
@@ -30,7 +30,7 @@ namespace PlayableVehicles
     {
         private static bool Prefix(CombatHUD __instance)
         {
-            return !VehicleSession.IsActive || __instance.aircraft != null;
+            return (!VehicleSession.IsActive && !ShipSession.IsActive) || __instance.aircraft != null;
         }
     }
 
@@ -39,7 +39,7 @@ namespace PlayableVehicles
     {
         private static bool Prefix()
         {
-            return !VehicleSession.IsActive;
+            return !VehicleSession.IsActive && !ShipSession.IsActive;
         }
     }
 

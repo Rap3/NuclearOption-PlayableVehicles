@@ -34,7 +34,8 @@ namespace PlayableVehicles
 
         public override void Build(RectTransform root, HudContext context)
         {
-            _rearmer = context.Vehicle.GetComponent<Rearmer>();
+            Unit owner = context.Unit != null ? context.Unit : (Unit)context.Vehicle;
+            _rearmer = owner != null ? (owner.GetComponent<Rearmer>() ?? owner.GetComponentInChildren<Rearmer>()) : null;
             if (_rearmer == null) return;
 
             for (int i = 0; i < MaxRequests; i++) _distanceTexts[i] = new DistanceText();
@@ -57,8 +58,9 @@ namespace PlayableVehicles
             if (now < _nextScan) return;
             _nextScan = now + ScanInterval;
 
-            CollectRequests(context.Vehicle);
-            string text = Compose();
+            Unit owner = context.Unit != null ? context.Unit : (Unit)context.Vehicle;
+            CollectRequests(owner);
+            string text = Compose(owner is Ship);
             if (text == _shown) return;
             _shown = text;
             _text.text = text;
@@ -67,24 +69,33 @@ namespace PlayableVehicles
             _backing.rectTransform.sizeDelta = new Vector2(Width, lines * FontSize * 1.25f + Padding * 2f);
         }
 
-        private void CollectRequests(GroundVehicle vehicle)
+        private void CollectRequests(Unit owner)
         {
             _requests.Clear();
-            FactionHQ hq = vehicle.NetworkHQ;
+            FactionHQ hq = owner != null ? owner.NetworkHQ : null;
             RearmMissionController controller = hq != null ? hq.RearmMissionController : null;
             if (controller == null || controller.UnitsNeedingRearm == null) return;
 
+            bool naval = owner is Ship;
             GlobalPosition from = _rearmer.GetPosition();
             foreach (Unit unit in controller.UnitsNeedingRearm)
             {
-                if (unit == null || unit.disabled || unit.radarAlt > 10f || unit is Aircraft || unit is Ship || unit == vehicle) continue;
+                if (unit == null || unit.disabled || unit == owner) continue;
+                if (naval)
+                {
+                    if (!(unit is Ship)) continue;
+                }
+                else if (unit.radarAlt > 10f || unit is Aircraft || unit is Ship)
+                {
+                    continue;
+                }
                 _requests.Add(new Request { Unit = unit, Distance = FastMath.Distance(unit.GlobalPosition(), from) });
             }
             _requests.Sort((a, b) => a.Distance.CompareTo(b.Distance));
             if (_requests.Count > MaxRequests) _requests.RemoveRange(MaxRequests, _requests.Count - MaxRequests);
         }
 
-        private string Compose()
+        private string Compose(bool naval)
         {
             _builder.Length = 0;
             float max = _rearmer.GetMaxCapacity();
@@ -95,7 +106,7 @@ namespace PlayableVehicles
                 _builder.Append(Dim("No rearm requests nearby"));
                 return _builder.ToString();
             }
-            _builder.Append(Dim("Rearm requests (drive within radius):"));
+            _builder.Append(Dim(naval ? "Rearm requests (sail within radius):" : "Rearm requests (drive within radius):"));
             for (int i = 0; i < _requests.Count; i++)
             {
                 Request request = _requests[i];

@@ -175,6 +175,7 @@ namespace PlayableVehicles
         public static void ApplyStow(GroundVehicle vehicle, bool stow)
         {
             if (vehicle == null || vehicle.disabled) return;
+            if (VehicleGeometry.IsTrailer(vehicle)) TrailerLegs.SetHidden(vehicle, stow);
             if (stow) SaveLauncherPoses(vehicle);
             vehicle.StowTurrets(stow);
             if (!stow) RestoreLauncherPoses(vehicle);

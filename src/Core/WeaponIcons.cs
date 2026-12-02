@@ -65,7 +65,7 @@ namespace PlayableVehicles
             return _ram45 ?? (_ram45 = LoadSprite("RAM-45_Icon.png"));
         }
 
-        private static Sprite LoadSprite(string fileName)
+        internal static Sprite LoadSprite(string fileName)
         {
             Assembly assembly = typeof(WeaponIcons).Assembly;
             string resource = ResourcePrefix + fileName;

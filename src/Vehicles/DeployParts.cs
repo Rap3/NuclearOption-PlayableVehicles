@@ -125,5 +125,21 @@ namespace PlayableVehicles
             }
             return false;
         }
+
+        public static bool NeedsStow(GroundVehicle vehicle)
+        {
+            if (vehicle == null || !Available) return false;
+            Array parts = GameAccess.GroundVehicleDeployableParts(vehicle);
+            if (parts == null || parts.Length == 0) return false;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                object part = parts.GetValue(i);
+                if (part == null) continue;
+                if (StaysField != null && (bool)StaysField.GetValue(part)) continue;
+                bool deploying = DeployingField != null && (bool)DeployingField.GetValue(part);
+                if (deploying || Amount(part) > 0.01f) return true;
+            }
+            return false;
+        }
     }
 }

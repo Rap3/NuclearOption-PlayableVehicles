@@ -132,6 +132,8 @@ namespace PlayableVehicles
         private const float ParkBrake = 0.8f;
         private const float ParkHoldSpeed = 1.5f;
         private const float ParkMaxSlope = 25f;
+        private const float SpeedLimitBand = 1.5f;
+        private const float LimitBrakeMargin = 0.5f;
 
         private const float ParkSpeed = 2.5f;
         private ParkAnchor _parkAnchor;
@@ -497,8 +499,12 @@ namespace PlayableVehicles
                 float speedLimit = TopSpeed + DownhillExtra * Mathf.Clamp01((downhill - DownhillFrom) / (DownhillFull - DownhillFrom));
                 if (Speed > speedLimit)
                 {
-                    brake = Mathf.Max(brake, Mathf.Clamp01((Speed - speedLimit) / 2f));
-                    drive -= engine;
+                    drive = 0f;
+                    brake = Mathf.Max(brake, Mathf.Clamp01((Speed - speedLimit - LimitBrakeMargin) / 2f));
+                }
+                else if (Speed > speedLimit - SpeedLimitBand)
+                {
+                    drive *= (speedLimit - Speed) / SpeedLimitBand;
                 }
             }
             Brake = brake;

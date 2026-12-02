@@ -64,17 +64,10 @@ namespace PlayableVehicles
         private static void Set(AudioSource source, float volume)
         {
             source.volume = volume;
-            if (volume > 0.01f)
+            if (volume > 0.01f && !source.isPlaying)
             {
-                if (!source.isPlaying)
-                {
-                    source.Play();
-                    if (source.clip != null) source.time = Random.Range(0f, source.clip.length);
-                }
-            }
-            else if (source.isPlaying)
-            {
-                source.Stop();
+                source.Play();
+                if (source.clip != null) source.time = Random.Range(0f, source.clip.length);
             }
         }
 

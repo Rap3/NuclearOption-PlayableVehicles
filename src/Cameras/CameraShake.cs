@@ -8,7 +8,7 @@ namespace PlayableVehicles
         private const float PositionPerDegree = 0.012f;
         private const float MaxPositionOffset = 0.3f;
 
-        private GroundVehicle _vehicle;
+        private Unit _vehicle;
         private float _trauma;
         private float _time;
         private Vector3 _recoil;
@@ -19,7 +19,7 @@ namespace PlayableVehicles
         public float Trauma => _trauma;
         public float RecoilDegrees => _recoil.magnitude * Mathf.Rad2Deg;
 
-        public void Attach(GroundVehicle vehicle)
+        public void Attach(Unit vehicle)
         {
             _vehicle = vehicle;
             _trauma = 0f;
@@ -47,7 +47,7 @@ namespace PlayableVehicles
             _trauma = Mathf.Clamp01(_trauma + add);
         }
 
-        public void Watch(GroundVehicle vehicle)
+        public void Watch(Unit vehicle)
         {
             if (vehicle == null) return;
             var stations = vehicle.weaponStations;

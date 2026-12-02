@@ -29,7 +29,8 @@ namespace PlayableVehicles
         private const float ItemRadius = 90f;
 
         private static Wheel _state;
-        private static GroundVehicle _builtFor;
+        private static Unit _builtFor;
+        private static readonly List<ShipWeapons.WeaponGroup> _shipGroups = new List<ShipWeapons.WeaponGroup>();
         private static RadialMenuMain _menu;
         private static GameObject _mainContainer;
         private static GameObject _weaponsContainer;
@@ -105,7 +106,10 @@ namespace PlayableVehicles
 
         public static void Tick()
         {
-            if (!VehicleSession.IsActive || VehicleSession.Vehicle == null || VehicleSession.Driver == null)
+            Unit activeUnit = VehicleSession.IsActive && VehicleSession.Vehicle != null && VehicleSession.Driver != null
+                ? (Unit)VehicleSession.Vehicle
+                : (ShipSession.IsActive && ShipSession.Ship != null ? (Unit)ShipSession.Ship : null);
+            if (activeUnit == null)
             {
                 Release();
                 return;
@@ -115,7 +119,7 @@ namespace PlayableVehicles
             {
                 return;
             }
-            if (!ReferenceEquals(menu, _menu) || !ReferenceEquals(VehicleSession.Vehicle, _builtFor)) Build(menu, VehicleSession.Vehicle);
+            if (!ReferenceEquals(menu, _menu) || !ReferenceEquals(activeUnit, _builtFor)) Build(menu, activeUnit);
 
             Rewired.Player input = GameManager.playerInput;
             if (input == null) return;
@@ -134,7 +138,7 @@ namespace PlayableVehicles
                 }
             }
 
-            if (!InputGate.GameplayInputAllowed)
+            if (!InputGate.GameplayInputAllowed || MenuGamepad.Back)
             {
                 Close();
                 return;
@@ -323,18 +327,26 @@ namespace PlayableVehicles
             GameAccess.RadialMenuSelectedText(_menu).text = "";
         }
 
-        private static void Build(RadialMenuMain menu, GroundVehicle vehicle)
+        private static void Build(RadialMenuMain menu, Unit unit)
         {
             Release();
             _menu = menu;
-            _builtFor = vehicle;
+            _builtFor = unit;
             menu.CloseMenu();
 
             _mainContainer = Container(GameAccess.RadialMenuMainContainer(menu), "PV Vehicle Actions");
             _weaponsContainer = Container(GameAccess.RadialMenuWeaponsContainer(menu), "PV Vehicle Weapons");
 
-            BuildMain(menu, vehicle);
-            BuildWeapons(menu, vehicle);
+            if (unit is GroundVehicle vehicle)
+            {
+                BuildMain(menu, vehicle);
+                BuildWeapons(menu, vehicle);
+            }
+            else if (unit is Ship ship)
+            {
+                BuildShipMain(menu, ship);
+                BuildShipWeapons(menu, ship);
+            }
             _degreesMain = Layout(_main, _mainContainer);
             _degreesWeapons = Layout(_weapons, _weaponsContainer);
         }
@@ -367,16 +379,102 @@ namespace PlayableVehicles
 
             bool tractor = Towing.IsTractor(vehicle);
             bool flatbed = Cargo.IsFlatbed(vehicle);
-            if (tractor || flatbed || VehicleDeploy.CanDeploy(vehicle))
+            bool fob = FobSystem.IsFobTruck(vehicle);
+            if (tractor || flatbed || fob || VehicleDeploy.CanDeploy(vehicle))
             {
                 Func<string> label = tractor ? (() => "Hitch / unhitch trailer")
                     : flatbed ? (() => "Load / unload container")
+                    : fob ? (() => "Deploy FOB")
                     : (Func<string>)(() => VehicleDeploy.IsDeployed(vehicle) ? "Stow" : "Deploy");
                 AddMain(templates, RadialMenuAction.ActionType.Gear, label, () => driver.DeployAction());
             }
 
             if (HasFireMissions(vehicle)) AddMain(templates, RadialMenuAction.ActionType.Radar, () => "Fire control computer", FireControlPanel.Toggle);
+            if (CanFlip(vehicle, driver)) AddMain(templates, RadialMenuAction.ActionType.NavLights, () => "Flip vehicle", () => FlipVehicle(vehicle));
             AddMain(templates, RadialMenuAction.ActionType.Nightvis, () => "Night vision", NightVision.Toggle);
+        }
+
+        private static bool CanFlip(GroundVehicle vehicle, VehicleDriver driver)
+        {
+            if (vehicle == null || driver == null || driver.Static || vehicle.disabled || vehicle.IsSlung()) return false;
+            if (VehicleDeploy.IsDeployed(vehicle)) return false;
+            return Vector3.Dot(vehicle.transform.up, Vector3.up) < 0.7f;
+        }
+
+        private static void FlipVehicle(GroundVehicle vehicle)
+        {
+            if (vehicle == null || vehicle.disabled || vehicle.IsSlung()) return;
+            Rigidbody rb = vehicle.GetComponent<Rigidbody>();
+            if (rb == null || rb.isKinematic) return;
+
+            Bounds hull = VehicleGeometry.LocalBounds(vehicle);
+            float lift = Mathf.Clamp(hull.extents.y * 0.65f, 0.8f, 2.5f);
+            float yaw = vehicle.transform.eulerAngles.y;
+            rb.position = rb.position + Vector3.up * lift;
+            rb.rotation = Quaternion.Euler(0f, yaw, 0f);
+            rb.velocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.WakeUp();
+            ModLog.Notify("Vehicle flipped upright");
+        }
+
+        private static void BuildShipMain(RadialMenuMain menu, Ship ship)
+        {
+            RadialMenuAction[] templates = GameAccess.RadialMenuMainActions(menu);
+            AddMain(templates, RadialMenuAction.ActionType.Eject, () => "Leave helm", VehicleSession.Toggle);
+            AddMain(templates, RadialMenuAction.ActionType.Gear, () =>
+            {
+                ShipWeapons w = ShipSession.Weapons;
+                return w != null ? "Turrets: " + w.TurretMode : "Turrets";
+            }, () => ShipSession.Weapons?.CycleTurretMode());
+            if (HasShipFireMissions(ship)) AddMain(templates, RadialMenuAction.ActionType.Radar, () => "Fire control computer", ShipFireControlPanel.Toggle);
+            AddMain(templates, RadialMenuAction.ActionType.Nightvis, () => "Night vision", NightVision.Toggle);
+            AddMain(templates, RadialMenuAction.ActionType.NavLights,
+                () => ShipSession.Camera != null && ShipSession.Camera.BridgeView ? "External view" : "Bridge view",
+                () => ShipSession.Camera?.ToggleBridgeView());
+            if (PurchasePoint.IsLandingShip(ship))
+            {
+                AddMain(templates, RadialMenuAction.ActionType.Gear, () => "Deploy ground vehicle", () =>
+                {
+                    PurchasePoint point = PurchasePoint.Of(ship);
+                    if (point == null) return;
+                    if (VehicleSelectionMenu.Available) VehicleSelectionMenu.Open(point);
+                    else PurchasePanel.Open(point);
+                });
+            }
+        }
+
+        private static bool HasShipFireMissions(Ship ship)
+        {
+            if (ship.weaponStations == null) return false;
+            foreach (WeaponStation station in ship.weaponStations)
+            {
+                if (FireMissions.KindOfForShip(station) != FireMissionKind.None) return true;
+            }
+            return false;
+        }
+
+        private static void BuildShipWeapons(RadialMenuMain menu, Ship ship)
+        {
+            RadialMenuAction prefab = GameAccess.RadialMenuWeaponAction(menu);
+            if (prefab == null) return;
+            ShipWeapons.BuildGroups(ship, _shipGroups);
+            for (int i = 0; i < _shipGroups.Count; i++)
+            {
+                ShipWeapons.WeaponGroup group = _shipGroups[i];
+                if (group == null || group.Info == null || !group.Selectable) continue;
+                RadialMenuAction action = UnityEngine.Object.Instantiate(prefab);
+                _created.Add(action);
+                action.SetWeapon(group.Info, i);
+                GameAccess.RadialMenuActionIcon(action) = WeaponListWidget.IconOf(group.Info);
+                int groupIndex = group.Index;
+                _weapons.Add(new Item
+                {
+                    Action = action,
+                    Station = group.PrimaryStationIndex,
+                    Run = () => ShipSession.Weapons?.SelectGroup(ship, groupIndex),
+                });
+            }
         }
 
         private static bool HasFireMissions(GroundVehicle vehicle)
@@ -449,7 +547,31 @@ namespace PlayableVehicles
 
         private static void RefreshWeapons()
         {
-            GroundVehicle vehicle = _builtFor;
+            if (_builtFor is Ship ship)
+            {
+                ShipWeapons.BuildGroups(ship, _shipGroups);
+                foreach (Item item in _weapons)
+                {
+                    ShipWeapons.WeaponGroup group = null;
+                    for (int g = 0; g < _shipGroups.Count; g++)
+                    {
+                        if (_shipGroups[g].PrimaryStationIndex == item.Station) { group = _shipGroups[g]; break; }
+                    }
+                    if (group == null || group.Info == null || group.Info.sling || group.Info.energy) continue;
+                    int ammo = 0, full = 0;
+                    for (int s = 0; s < group.Stations.Count; s++)
+                    {
+                        WeaponStation ws = group.Stations[s];
+                        if (ws == null) continue;
+                        ammo += AmmoSync.Of(ship, ws).Ammo;
+                        full += ws.FullAmmo;
+                    }
+                    float level = full > 0 ? (float)ammo / full : 0f;
+                    item.Action.RefreshWeapon(ammo.ToString(), level);
+                }
+                return;
+            }
+            if (!(_builtFor is GroundVehicle vehicle)) return;
             foreach (Item item in _weapons)
             {
                 WeaponStation station = vehicle.weaponStations[item.Station];

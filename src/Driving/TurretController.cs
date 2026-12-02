@@ -126,6 +126,13 @@ namespace PlayableVehicles
             {
                 if (ArtillerySolver.IsArtillery(turret)) return turret;
             }
+            if (FireMissions.HasGuidedProjectile(station))
+            {
+                foreach (Turret turret in station.Turrets)
+                {
+                    if (turret != null) return turret;
+                }
+            }
             return null;
         }
 

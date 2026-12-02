@@ -24,13 +24,13 @@ namespace PlayableVehicles
         public static void OnBulletHit(Unit shooter, Unit hitUnit, Vector3 localPoint, Vector3 bulletVelocity, WeaponInfo weaponInfo)
         {
             RemoteDrivers.OnIncomingBullet(shooter, hitUnit, localPoint, bulletVelocity, weaponInfo);
-            GroundVehicle vehicle = LocalVehicle;
-            if (vehicle == null || !ReferenceEquals(shooter, vehicle))
+            Unit local = LocalUnit;
+            if (local == null || !ReferenceEquals(shooter, local))
             {
                 RemoteDrivers.OnBulletHit(shooter, hitUnit, localPoint);
                 return;
             }
-            if (!IsHitOnForeignUnit(vehicle, hitUnit)) return;
+            if (!IsHitOnForeignUnit(local, hitUnit)) return;
 
             _pending.Add(new Hit { Unit = hitUnit, LocalPoint = localPoint, HasPoint = true });
             _lastBulletUnit = hitUnit;
@@ -41,13 +41,13 @@ namespace PlayableVehicles
         {
             if (damage < MinDamage) return;
             RemoteDrivers.OnVehicleDamaged(damaged, dealer);
-            GroundVehicle vehicle = LocalVehicle;
-            if (vehicle == null || dealer != vehicle.persistentID)
+            Unit local = LocalUnit;
+            if (local == null || dealer != local.persistentID)
             {
                 RemoteDrivers.OnDamage(damaged, dealer);
                 return;
             }
-            if (!IsHitOnForeignUnit(vehicle, damaged)) return;
+            if (!IsHitOnForeignUnit(local, damaged)) return;
             if (damaged == _lastBulletUnit && Time.time - _lastBulletTime < DedupWindow) return;
 
             _pending.Add(new Hit { Unit = damaged, HasPoint = false });
@@ -124,7 +124,7 @@ namespace PlayableVehicles
             _damageDirections.Clear();
         }
 
-        public static bool IsHitOnForeignUnit(GroundVehicle vehicle, Unit target)
+        public static bool IsHitOnForeignUnit(Unit vehicle, Unit target)
         {
             return vehicle != null && target != null && target != vehicle && target.NetworkHQ != vehicle.NetworkHQ;
         }
@@ -142,7 +142,9 @@ namespace PlayableVehicles
             _lastBulletUnit = null;
         }
 
-        private static GroundVehicle LocalVehicle =>
-            VehicleSession.IsActive && !VehicleSession.IsClientDriver ? VehicleSession.Vehicle : null;
+        private static Unit LocalUnit =>
+            VehicleSession.IsActive && !VehicleSession.IsClientDriver ? (Unit)VehicleSession.Vehicle
+            : ShipSession.IsActive ? (Unit)ShipSession.Ship
+            : null;
     }
 }

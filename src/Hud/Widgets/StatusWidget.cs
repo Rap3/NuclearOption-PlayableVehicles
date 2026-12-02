@@ -32,7 +32,7 @@ namespace PlayableVehicles
 
         public override void Build(RectTransform root, HudContext context)
         {
-            CollectParts(context.Vehicle);
+            CollectParts(context.Unit, context.Ship == null);
 
             _area = HudStyle.CreateRect("Status", root, Vector2.zero, FallbackPosition, new Vector2(DefaultWidth, Height));
             _area.pivot = Vector2.zero;
@@ -47,7 +47,10 @@ namespace PlayableVehicles
             }
             else BuildBar();
 
-            if (Towing.IsTractor(context.Vehicle) || Cargo.IsFlatbed(context.Vehicle)) BuildLogistics(_gauge != null ? 0f : Height + LogisticsGap);
+            if (context.Vehicle != null && (Towing.IsTractor(context.Vehicle) || Cargo.IsFlatbed(context.Vehicle)))
+            {
+                BuildLogistics(_gauge != null ? 0f : Height + LogisticsGap);
+            }
         }
 
         private static Gradient ThemeGradient()
@@ -123,13 +126,17 @@ namespace PlayableVehicles
             rect.offsetMax = new Vector2(0f, top);
         }
 
-        private void CollectParts(GroundVehicle vehicle)
+        private void CollectParts(Unit unit, bool criticalOnly)
         {
             _parts.Clear();
-            UnitPart[] all = vehicle.GetComponentsInChildren<UnitPart>(true);
-            foreach (UnitPart part in all)
+            if (unit == null) return;
+            UnitPart[] all = unit.GetComponentsInChildren<UnitPart>(true);
+            if (criticalOnly)
             {
-                if (part != null && GameAccess.UnitPartCriticalPart(part)) _parts.Add(part);
+                foreach (UnitPart part in all)
+                {
+                    if (part != null && GameAccess.UnitPartCriticalPart(part)) _parts.Add(part);
+                }
             }
             if (_parts.Count == 0)
             {
@@ -144,13 +151,28 @@ namespace PlayableVehicles
         {
             Place(context);
 
-            float hull = 100f;
+            float hull;
             bool any = false;
-            foreach (UnitPart part in _parts)
+            if (context.Ship != null)
             {
-                if (part == null) continue;
-                hull = Mathf.Min(hull, part.hitPoints);
-                any = true;
+                float sum = 0f;
+                foreach (UnitPart part in _parts)
+                {
+                    if (part == null) continue;
+                    sum += part.hitPoints;
+                    any = true;
+                }
+                hull = any ? sum / _parts.Count : 100f;
+            }
+            else
+            {
+                hull = 100f;
+                foreach (UnitPart part in _parts)
+                {
+                    if (part == null) continue;
+                    hull = Mathf.Min(hull, part.hitPoints);
+                    any = true;
+                }
             }
             hull = any ? Mathf.Clamp(hull, 0f, 100f) : 100f;
 
@@ -174,7 +196,7 @@ namespace PlayableVehicles
                 _barFill.offsetMax = new Vector2(0f, 8f);
             }
 
-            if (_logistics != null && Time.unscaledTime >= _nextProbe)
+            if (_logistics != null && context.Vehicle != null && Time.unscaledTime >= _nextProbe)
             {
                 _nextProbe = Time.unscaledTime + ProbeInterval;
                 RefreshLogistics(context.Vehicle);

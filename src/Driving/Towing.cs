@@ -768,7 +768,7 @@ namespace PlayableVehicles
 
         private static readonly List<MeshFilter> MeshFilters = new List<MeshFilter>();
 
-        public static Bounds LocalBounds(GroundVehicle vehicle)
+        public static Bounds LocalBounds(Unit vehicle)
         {
             Transform root = vehicle.transform;
             float limit = vehicle.definition != null ? Mathf.Max(vehicle.definition.length, vehicle.definition.width) * 1.5f + 1f : 30f;
@@ -781,6 +781,8 @@ namespace PlayableVehicles
                 if (filter.sharedMesh == null) continue;
                 Renderer renderer = filter.GetComponent<Renderer>();
                 if (renderer == null || !renderer.enabled) continue;
+                Vector3 localCenter = root.InverseTransformPoint(filter.transform.position);
+                if (localCenter.magnitude > limit * 2f) continue;
                 Bounds mesh = filter.sharedMesh.bounds;
                 Vector3 size = Vector3.Scale(mesh.size, filter.transform.lossyScale);
                 if (size.magnitude > limit * 2f) continue;

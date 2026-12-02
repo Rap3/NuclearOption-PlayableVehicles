@@ -4,7 +4,7 @@ namespace PlayableVehicles
 {
     internal static class VehiclePreview
     {
-        public static GameObject Create(VehicleDefinition definition, Vector3 groundPoint, Quaternion rotation)
+        public static GameObject Create(UnitDefinition definition, Vector3 groundPoint, Quaternion rotation)
         {
             GameObject prefab = definition != null ? definition.unitPrefab : null;
             if (prefab == null) return null;
@@ -54,7 +54,7 @@ namespace PlayableVehicles
                 || component is SkinnedMeshRenderer || component is LODGroup;
         }
 
-        public static float ViewDistance(VehicleDefinition definition)
+        public static float ViewDistance(UnitDefinition definition)
         {
             float length = Mathf.Max(definition.length, 1f);
             float width = Mathf.Max(definition.width, 1f);

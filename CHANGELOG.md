@@ -1,5 +1,60 @@
 # Changelog
 
+## 1.2.3
+
+- **Field FOBs (Forward Operating Bases).** Supply trucks (`Truck2-M`, `HLT-M`) can now deploy a field FOB from the radial menu (`Deploy FOB`) with ammo supply, camouflage net, and HESCO perimeter. You can buy and sell ground vehicles directly at your FOB or pack it back into a supply truck anytime using **PACK UP FOB** in the FOB purchase menu. Dynamic per-player limit: up to **3 FOBs** when your faction has `<= 3` players, dropping to **1 FOB** per player above 3 players *(this limit may be adjusted in future updates)*.
+- **OTB-31 amphibious landing ship deployment.** `OTB-31` (`LandingCraft1`) can now deploy ground vehicles directly onto nearby shore via the radial menu (`Deploy ground vehicle`).
+- **Atlas Class Supply Ship (`Aryx_SupplyShip1`) repair & buoyancy.** Friendly supply ships now repair nearby damaged ships and restore buoyancy in addition to rearming.
+- **Tactical map & UI.** Added new solid-circle cutout tactical map icons for `GroundDepot`, `LandingShip`, `NavalBase`, and `FOB`, and fixed carrier/airbase map icons staying hidden after leaving the `NAVAL` tab.
+- **Camera, optics & vehicle controls.**
+  - Added per-ship camera profiles for 22 ships plus structural auto-detection fallback *(note: modded ships not on the supported list may experience camera issues)*.
+  - Eliminated horizontal camera rubberbanding on frame-time spikes and fixed `EngineSound` clicking against vanilla `GroundVehicle.Update()`.
+  - Scaled optic mouse sensitivity by `tan(FOV/2)` and raised ship optic zoom up to `25x`.
+  - Enabled `90mm+` ship main guns in the `B` fire-control menu and fixed turretless missile sight vantage points on ships.
+  - Added **Flip vehicle** to the ground vehicle radial menu.
+- **Bug fixes & multiplayer sync.**
+  - Fixed vanilla ground vehicles (`AFV6`, `LCV25`, `Hexhound`) exploding or failing to deploy parachutes during Tarantula airdrops (`GroundAiDriver` no longer hijacks cargo-mounted or parachuting vehicles).
+  - Fixed ship AI turret mode (`Engage` / `Defense` / `Hold`) being ignored on clients (`TurretMode` is now synced in `PvShipInput`, protocol `14`).
+  - Fixed towed trailer legs and moving trucks/trailers appearing deployed on other clients in multiplayer.
+
+## 1.2.2
+
+- **Full gamepad support.**
+  - **Spawn screen:** switch `AIR / GRD / NVL` with `LB / RB`, cycle bases/depots with the left stick, toggle between bases and already-deployed faction units with `X`, and open the 3D shop or board the selected unit with `A`.
+  - **Menus & fire-control panels:** added stick navigation, scrolling, `A` confirm and `B` back to `VanillaWindow` (`B` fire-control panels and fallback purchase windows).
+  - **In-vehicle & ship controls:** long-press `Turret Control` acts as `F7` (board/exit), `Gear` triggers `Deploy`, ships now support `Previous Weapon`, and HUD key hints show gamepad bindings when using a controller.
+- **Ship radial menu.** `Radial Menu` and `Weapon Wheel` now work at the ship's helm (switch turret modes, open `B` fire control, toggle night vision, leave helm, and select weapon groups with ammo readouts).
+- **Supply ship HUD.** Supply ships with a `Rearmer` component now show supply capacity, radius, and nearby friendly ships requesting rearming.
+- **Large coastal bases on Ignis and custom maps.** On maps without the fixed naval base list, ship purchasing automatically enables on large coastal airbases (3+ hangars, 500m+ runway, and deep water access).
+- **Ship weapon, sight & carrier improvements.** Added support for turretless missile/bomb launchers, moved turretless missile sights to the ship's highest vantage point (radar/mast) and raised gun/SAM turret sights above turret roofs (fixing sights clipping inside modded turrets), skipped destroyed turrets when aiming/firing weapon groups, and respected `Ship.AllowedSteerRate` during carrier flight ops.
+- **Fire-control (`B`) & ballistics fixes.** Added `B` fire-control support for `Guided Shell` guns (ships and ground vehicles), fixed MLRS max range in the ballistic solver to match full AI range, removed blocking `Too close` checks in `B` mode, and fixed switching targets on the tactical map in `B` mode.
+- **Modded ships compatibility.** Verified compatibility with `Aryx Naval Expansion` (including manual detonation for kamikaze USVs) and `P2082 Team`'s `Expansion '82`.
+
+## 1.2.1 (Pre-release)
+
+- **3D Ship Purchase Menu (`NVL` mode).** Selecting a naval base in `NVL` mode now opens the full 3D selection menu (same UX as ground vehicles) with live 3D previews on the water, generated thumbnails, ship dimensions/armor/weapon stats, `ShipType` tabs, and cycling between available naval bases.
+- **Multiplayer support for ships.** Clients can now purchase and take the helm of ships: the host runs ship physics and weapons from client input while turret rotation, ammo, and missile guidance sync back to clients.
+- **Grouped ship weapons & sequential missile fire.** Identical turrets and launchers are grouped together in the weapon list. Gun groups fire together, while missile/bomb groups ripple-fire one launcher at a time (by click or every 0.4s when held) instead of launching from all mounts simultaneously.
+- **Ship fire-control panel (`B`) & guidance.** Added the `B` fire-control panel for ship missile weapons, SARH guidance/radar status markers, target handoff for guided naval shells, and fallback lead for guns without a ballistic profile.
+- **Heading hold.** Ships now hold their current heading automatically when steering input is released.
+- **Camera & map fixes.** Fixed ship camera jitter (`RigidbodyInterpolation.Interpolate`), prevented the camera from clipping underwater (`Datum.LocalSeaY` + water raycast filtering), fixed the minimap view cone, and stopped `B`-menu map clicks from hijacking the camera/audio to aircraft.
+- **Friendly-fire protection for AI turrets.** Ship AI AA/CIWS turrets in `Engage` and `Defense` modes now check line-of-fire against the ship's own hull and turrets, and self-inflicted damage from a player-controlled ship's own turrets is blocked.
+
+## 1.2.0
+
+- **Playable ships (single player / host only for now).** Take the helm of the game's ships from the spawn screen
+  (NAVAL mode) or by clicking one on the map. Sticky throttle with a detent and auto-stop, turrets with engage /
+  defence / hold modes, target capture, and ballistic and missile weapons.
+- **Ship HUD** built from the same widgets as the ground HUD: compass, speed with throttle and rudder bars, weapon
+  list, hull integrity, missile warning, hit direction and the vanilla minimap.
+- **Ship status silhouette** rendered from the ship's own 3D model and divided into compartments that reflect damage
+  from the ship's parts (detached, critically damaged, flooding).
+- **Ship weapons:** aim and fire through the game's ballistic model, long-range gunnery, target lock, and a block on
+  firing through your own hull.
+- **Ship camera** follows the ship in third person like the ground vehicle camera, and returns to your aircraft on
+  exit.
+- **Key-bind hints** above the ship speed block, hidden 15 seconds after boarding.
+
 ## 1.1.2
 
 - **Towing fixed for the HLT-CRAM and HLT-HEL trailers.** Their nose sits about half a metre lower than on the R9
@@ -16,7 +71,6 @@
 - **Flatbed cargo:** mod-added containers longer than the bed now fit and overhang to the rear, are seated 0.6 m behind
   the bed front so they no longer clip the cab, and count as payload in the truck's suspension instead of sagging it.
 - **Fixed:** a spectator (no faction picked) could board and drive vehicles of either side.
-- **Vehicle camera has been redesigned.** The binoculars have been converted into a gunsight for vehicles equipped with weaponry.
 
 ## 1.1.1
 

@@ -60,7 +60,17 @@ namespace PlayableVehicles
 
         private static bool Prefix(UnitMapIcon __instance)
         {
-            if (!VehicleSession.IsActive) return true;
+            try
+            {
+                if (SpawnScreen.SelectShip(__instance.unit)) return false;
+                if (SpawnScreen.SelectLandingShip(__instance.unit)) return false;
+                if (SpawnScreen.SelectFob(__instance.unit)) return false;
+            }
+            catch (Exception e)
+            {
+                Errors.Report(e);
+            }
+            if (!VehicleSession.IsActive && !ShipSession.IsActive) return true;
             try
             {
                 Select(__instance);
@@ -97,7 +107,7 @@ namespace PlayableVehicles
     {
         private static bool Prefix()
         {
-            return !VehicleSession.IsActive;
+            return !VehicleSession.IsActive && !ShipSession.IsActive;
         }
     }
 
@@ -111,7 +121,7 @@ namespace PlayableVehicles
         {
             try
             {
-                if (!VehicleSession.IsActive || !DynamicMap.mapMaximized) return;
+                if ((!VehicleSession.IsActive && !ShipSession.IsActive) || !DynamicMap.mapMaximized) return;
                 __instance.HideAirbases();
                 { GameplayUI single = SceneSingleton<GameplayUI>.i; if (single != null) single.HideSelectAirbase(); }
             }

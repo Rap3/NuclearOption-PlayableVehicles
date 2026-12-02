@@ -14,16 +14,24 @@ namespace PlayableVehicles
         private const float HullMargin = 0.4f;
         private const float LoweredPivotClearance = 0.6f;
         private const float PivotDropSpeed = 14f;
-        private const float ZoomSensitivityMultiplier = 0.12f;
 
         private static readonly RaycastHit[] ObstacleHits = new RaycastHit[24];
 
-        private GroundVehicle _vehicle;
+        private Unit _vehicle;
         private Rigidbody _rb;
         private Camera _cam;
         private Bounds _hull;
         private float _bodyRadius = 3f;
         private float _pivotHeight = MinPivotHeight;
+        private bool _isShip;
+        private float _shipDeckHeight;
+        private float _shipTopHeight;
+        private float _shipMinDist;
+        private float _shipMaxDist;
+        private Vector3 _bridgeLocal;
+        private float _bridgeHeightSmooth;
+        private float _bridgeHeightVel;
+        private bool _hasBridge;
 
         private float _yaw;
         private float _pitch = DefaultPitch;
@@ -32,33 +40,48 @@ namespace PlayableVehicles
         private float _sightZoomDefault;
         private float _zoomSpeed;
         private bool _zoomed;
+        private bool _binocular;
 
         private Vector3 _lookDir = Vector3.forward;
         private bool _hasLook;
-        private Vector3 _pivotSmooth;
-        private Vector3 _pivotVel;
         private float _heightSmooth;
         private float _heightVel;
         private bool _hasPivot;
+        private const float LeadVelocityTau = 0.25f;
+        private Vector3 _leadVelocity;
         private float _distanceMult = 1f;
         private float _pivotDrop;
         private Vector3 _datum;
 
         public float DefaultFov { get; private set; } = 60f;
         public bool ZoomForced { get; set; }
-        public bool IsZoomed => ZoomForced || _zoomed;
+        public bool IsZoomed => ZoomForced || _zoomed || _binocular;
+        public bool BinocularHeld => _binocular;
         public float BodyRadius => _bodyRadius;
         public float CollisionMultiplier => _distanceMult;
         public Vector3 LookDirection => _lookDir;
+        public bool IsShip => _isShip;
+        public bool BridgeView { get; private set; }
 
-        private float MinThirdPersonDistance => Mathf.Max(MinDistance, _bodyRadius + 2f);
-        private float MaxThirdPersonDistance => Mathf.Max(ModConfig.CameraMaxDistance.Value, MinThirdPersonDistance);
+        public void ToggleBridgeView()
+        {
+            if (!_isShip) return;
+            BridgeView = !BridgeView;
+            _hasBridge = false;
+            ModLog.Notify(BridgeView ? "Bridge view" : "External view");
+        }
+
+        private float MinThirdPersonDistance => _isShip ? _shipMinDist : Mathf.Max(MinDistance, _bodyRadius + 2f);
+        private float MaxThirdPersonDistance => _isShip ? _shipMaxDist : Mathf.Max(ModConfig.CameraMaxDistance.Value, MinThirdPersonDistance);
         public float SightZoom => _sightZoom;
         private float SightZoomMin => Mathf.Clamp(ModConfig.SightZoomDefault.Value, 1f, SightZoomMax);
-        private float SightZoomMax => Mathf.Max(ModConfig.SightZoomMax.Value, 1f);
+        private float SightZoomMax => _isShip
+            ? Mathf.Max(ModConfig.SightZoomMax.Value * 2.5f, 25f)
+            : Mathf.Max(ModConfig.SightZoomMax.Value, 1f);
 
         public void ResetSightZoom()
         {
+            _sightZoom = _binocular ? Mathf.Clamp(ModConfig.BinocularZoom.Value, 1f, SightZoomMax) : _sightZoomDefault;
             _sightZoom = _sightZoomDefault;
         }
 
@@ -68,22 +91,34 @@ namespace PlayableVehicles
             _sightZoom = _sightZoomDefault;
         }
 
-        public void Attach(GroundVehicle vehicle, Camera camera)
+        public void Attach(Unit vehicle, Camera camera)
         {
             _vehicle = vehicle;
             _cam = camera;
             _rb = vehicle.GetComponent<Rigidbody>();
             if (_cam != null) DefaultFov = _cam.fieldOfView;
 
-            UnitDefinition definition = vehicle.definition;
-            if (definition != null)
-            {
-                _bodyRadius = Mathf.Max(0.5f * Mathf.Sqrt(definition.length * definition.length + definition.width * definition.width
-                    + definition.height * definition.height), 2f);
-            }
             float centerOfMass = _rb != null ? _rb.centerOfMass.y : 0f;
             Bounds hull = VehicleGeometry.LocalBounds(vehicle);
-            _pivotHeight = Mathf.Max(MinPivotHeight, hull.max.y - centerOfMass + RoofClearance);
+            float hullRadius = 0.5f * Mathf.Sqrt(hull.size.x * hull.size.x + hull.size.y * hull.size.y + hull.size.z * hull.size.z);
+            _bodyRadius = Mathf.Max(hullRadius, 2f);
+            _isShip = vehicle is Ship;
+            BridgeView = false;
+            _hasBridge = false;
+            if (_isShip)
+            {
+                ShipCameraProfile shipCam = ShipCameraProfiles.Resolve(vehicle, hull, centerOfMass, RoofClearance);
+                _shipDeckHeight = shipCam.DeckHeight;
+                _shipTopHeight = shipCam.TopHeight;
+                _shipMinDist = shipCam.MinDist;
+                _shipMaxDist = shipCam.MaxDist;
+                _pivotHeight = _shipDeckHeight;
+                _bridgeLocal = shipCam.BridgeLocal;
+            }
+            else
+            {
+                _pivotHeight = Mathf.Max(MinPivotHeight, hull.max.y - centerOfMass + RoofClearance);
+            }
             hull.Expand(HullMargin * 2f);
             _hull = hull;
 
@@ -92,17 +127,17 @@ namespace PlayableVehicles
             _zoomed = false;
             ZoomForced = false;
             _zoomSpeed = 0f;
-            _distance = MinThirdPersonDistance;
+            _distance = _isShip ? _shipMinDist * 1.1f : MinThirdPersonDistance;
             _sightZoomDefault = Mathf.Clamp(ModConfig.SightZoomDefault.Value, 1f, SightZoomMax);
             _sightZoom = _sightZoomDefault;
             _distanceMult = 1f;
             _pivotDrop = 0f;
             _hasPivot = false;
             _hasLook = false;
-            _pivotSmooth = Vector3.zero;
-            _pivotVel = Vector3.zero;
             _heightSmooth = 0f;
             _heightVel = 0f;
+            _bridgeHeightSmooth = 0f;
+            _bridgeHeightVel = 0f;
             _datum = Datum.originPosition;
         }
 
@@ -113,6 +148,11 @@ namespace PlayableVehicles
             _cam = null;
             _hasLook = false;
             _hasPivot = false;
+            _hasBridge = false;
+            BridgeView = false;
+            _isShip = false;
+            _zoomed = false;
+            _binocular = false;
         }
 
         public void ResetPivot()
@@ -155,26 +195,37 @@ namespace PlayableVehicles
         public Vector3 Pivot(float dt)
         {
             Transform vt = _vehicle.transform;
-            Vector3 now = (_rb != null ? vt.TransformPoint(_rb.centerOfMass) : vt.position) + Vector3.up * _pivotHeight;
+            float pivotH = _pivotHeight;
+            if (_isShip)
+            {
+                float zoomT = Mathf.InverseLerp(_shipMinDist, _shipMaxDist, _distance);
+                pivotH = Mathf.Lerp(_shipDeckHeight, _shipTopHeight, zoomT);
+            }
+            Vector3 now = (_rb != null ? vt.TransformPoint(_rb.centerOfMass) : vt.position) + Vector3.up * pivotH;
+            if (_isShip && _rb != null)
+            {
+                _leadVelocity = Vector3.Lerp(_leadVelocity, _rb.velocity, 1f - Mathf.Exp(-dt / LeadVelocityTau));
+                float lag = Mathf.Clamp(_leadVelocity.magnitude * 0.08f, 0f, 3.5f);
+                Vector3 flatDir = _leadVelocity.sqrMagnitude > 0.25f
+                    ? new Vector3(_leadVelocity.x, 0f, _leadVelocity.z).normalized
+                    : Vector3.zero;
+                now -= flatDir * lag;
+            }
             if (!_hasPivot)
             {
-                _pivotSmooth = now;
-                _pivotVel = Vector3.zero;
+                _leadVelocity = _rb != null ? _rb.velocity : Vector3.zero;
                 _heightSmooth = now.y;
                 _heightVel = 0f;
                 _hasPivot = true;
-                return _pivotSmooth;
+                return now;
             }
 
             _heightSmooth = Mathf.SmoothDamp(_heightSmooth, now.y, ref _heightVel,
                 Mathf.Max(ModConfig.CameraAnimTau.Value, 1e-3f), Mathf.Infinity, dt);
-            Vector3 target = new Vector3(now.x, _heightSmooth, now.z);
-            _pivotSmooth = Vector3.SmoothDamp(_pivotSmooth, target, ref _pivotVel,
-                Mathf.Max(ModConfig.CameraTau.Value, 1e-3f), Mathf.Infinity, dt);
-            return _pivotSmooth;
+            return new Vector3(now.x, _heightSmooth, now.z);
         }
 
-        public Vector3 ThirdPersonPosition(Vector3 pivot, Vector3 forward, Vector3 up)
+        public Vector3 ThirdPersonPosition(Vector3 pivot, Vector3 forward, Vector3 up, float dt)
         {
             float distance = _distance * Mathf.Max(ModConfig.VehicleOffsetMultiplier.Value, 0.1f);
             Vector3 cameraOffset = -forward * distance;
@@ -193,11 +244,11 @@ namespace PlayableVehicles
                 }
             }
             float speed = wishMult > _distanceMult ? ModConfig.CameraMoveOutSpeed.Value : ModConfig.CameraMoveInSpeed.Value;
-            _distanceMult = MoveTo(_distanceMult, wishMult, speed, Time.deltaTime);
+            _distanceMult = MoveTo(_distanceMult, wishMult, speed, dt);
             Vector3 wishPos = pivot + pivotOffset + cameraOffset * _distanceMult;
 
             Transform vt = _vehicle.transform;
-            if (InsideHull(vt, wishPos))
+            if (!(_vehicle is Ship) && InsideHull(vt, wishPos))
             {
                 Vector3 loweredPivot = pivot;
                 loweredPivot.y = Mathf.Min(pivot.y,
@@ -208,7 +259,7 @@ namespace PlayableVehicles
                     Vector3 lowered = loweredPivot + cameraOffset * _distanceMult;
                     if (!InsideHull(vt, lowered))
                     {
-                        _pivotDrop = Mathf.Lerp(_pivotDrop, drop, 1f - Mathf.Exp(-PivotDropSpeed * Time.deltaTime));
+                        _pivotDrop = Mathf.Lerp(_pivotDrop, drop, 1f - Mathf.Exp(-PivotDropSpeed * dt));
                         wishPos = lowered;
                     }
                     else
@@ -223,10 +274,35 @@ namespace PlayableVehicles
             }
             else
             {
-                _pivotDrop = Mathf.Lerp(_pivotDrop, 0f, 1f - Mathf.Exp(-PivotDropSpeed * Time.deltaTime));
+                _pivotDrop = Mathf.Lerp(_pivotDrop, 0f, 1f - Mathf.Exp(-PivotDropSpeed * dt));
             }
             wishPos.y -= _pivotDrop;
-            return KeepAboveGround(wishPos);
+            wishPos = KeepAboveGround(wishPos);
+            if (_vehicle is Ship)
+            {
+                float seaMin = Datum.LocalSeaY + 2f;
+                if (wishPos.y < seaMin) wishPos.y = seaMin;
+            }
+            return wishPos;
+        }
+
+        public Vector3 BridgePosition(float dt)
+        {
+            Transform vt = _vehicle.transform;
+            Vector3 target = vt.TransformPoint(_bridgeLocal);
+            if (!_hasBridge)
+            {
+                _bridgeHeightSmooth = target.y;
+                _bridgeHeightVel = 0f;
+                _hasBridge = true;
+            }
+            else
+            {
+                _bridgeHeightSmooth = Mathf.SmoothDamp(_bridgeHeightSmooth, target.y, ref _bridgeHeightVel, 0.06f, Mathf.Infinity, dt);
+            }
+            float seaMin = Datum.LocalSeaY + 2f;
+            float y = Mathf.Max(_bridgeHeightSmooth, seaMin);
+            return new Vector3(target.x, y, target.z);
         }
 
         public void FollowOriginShift(out Vector3 shift)
@@ -235,11 +311,16 @@ namespace PlayableVehicles
             shift = datum - _datum;
             _datum = datum;
             if (shift.sqrMagnitude < 1e-6f) return;
-            _pivotSmooth += shift;
+            _heightSmooth += shift.y;
+            _bridgeHeightSmooth += shift.y;
         }
 
         public void ReadInput()
         {
+            if (_isShip && InputGate.GameplayInputAllowed && InputGate.KeyDown(ModConfig.ShipBridgeKey.Value))
+            {
+                ToggleBridgeView();
+            }
             if (ModConfig.GameViewControls.Value)
             {
                 ReadGameActions();
@@ -248,7 +329,7 @@ namespace PlayableVehicles
 
             _zoomed = Input.GetMouseButton(1);
 
-            float sens = _zoomed ? ZoomSensitivityMultiplier : 1f;
+            float sens = ZoomSensitivityScale();
             _yaw += Input.GetAxis("Mouse X") * ModConfig.MouseSensitivityX.Value * sens;
             _pitch -= Input.GetAxis("Mouse Y") * ModConfig.MouseSensitivityY.Value * sens;
             _pitch = Mathf.Clamp(_pitch, -ModConfig.CameraMaxLookUp.Value, MaxPitch);
@@ -269,11 +350,11 @@ namespace PlayableVehicles
 
         private void ReadGameActions()
         {
-            _zoomed = InputGate.ActionHeld(GameActions.FreeLook);
+            if (InputGate.ActionClicked(GameActions.FreeLook)) _zoomed = !_zoomed;
+            _binocular = InputGate.KeyHeld(ModConfig.BinocularKey.Value);
 
             float dt = Time.unscaledDeltaTime;
-            float fov = _cam != null ? _cam.fieldOfView : DefaultFov;
-            float rate = Mathf.Min(fov / 20f, 1f) * 90f * PlayerSettings.viewSensitivity * dt;
+            float rate = ZoomSensitivityScale() * 90f * PlayerSettings.viewSensitivity * dt;
             _yaw += InputGate.ActionAxis(GameActions.PanView) * rate;
             _pitch += InputGate.ActionAxis(GameActions.TiltView) * rate * (PlayerSettings.viewInvertPitch ? -1f : 1f);
             _pitch = Mathf.Clamp(_pitch, -ModConfig.CameraMaxLookUp.Value, MaxPitch);
@@ -282,12 +363,23 @@ namespace PlayableVehicles
             _zoomSpeed = Mathf.Clamp(Mathf.Lerp(_zoomSpeed, 0f, 4f * dt), -10f, 10f);
             if (_zoomed)
             {
-                _sightZoom = Mathf.Clamp(_sightZoom * Mathf.Exp(-_zoomSpeed * dt * 0.5f), SightZoomMin, SightZoomMax);
+                float zoomMin = _binocular ? Mathf.Clamp(ModConfig.BinocularZoom.Value, 1f, SightZoomMax) : SightZoomMin;
+                if (_binocular && _sightZoom < zoomMin) _sightZoom = zoomMin;
+                _sightZoom = Mathf.Clamp(_sightZoom * Mathf.Exp(-_zoomSpeed * dt * 0.5f), zoomMin, SightZoomMax);
             }
             else
             {
                 _distance = Mathf.Clamp(_distance + _zoomSpeed * dt * _bodyRadius, MinThirdPersonDistance, MaxThirdPersonDistance);
             }
+        }
+
+        private float ZoomSensitivityScale()
+        {
+            if (!IsZoomed) return 1f;
+            float fov = _cam != null ? _cam.fieldOfView : DefaultFov;
+            float halfRad = Mathf.Clamp(fov, 0.5f, 170f) * 0.5f * Mathf.Deg2Rad;
+            float baseHalfRad = Mathf.Clamp(DefaultFov, 1f, 170f) * 0.5f * Mathf.Deg2Rad;
+            return Mathf.Clamp(Mathf.Tan(halfRad) / Mathf.Tan(baseHalfRad), 0.02f, 1f);
         }
 
         private bool SphereHit(Vector3 from, Vector3 to, float radius, out float along)
@@ -297,7 +389,7 @@ namespace PlayableVehicles
             float length = delta.magnitude;
             if (length < 1e-4f) return false;
             int count = Physics.SphereCastNonAlloc(from, radius, delta / length, ObstacleHits, length,
-                ~PhysicsLayers.ExclusionZonesMask, QueryTriggerInteraction.Ignore);
+                ~(PhysicsLayers.ExclusionZonesMask | PhysicsLayers.WaterMask), QueryTriggerInteraction.Ignore);
             Transform own = _vehicle.transform;
             for (int i = 0; i < count; i++)
             {
@@ -327,6 +419,8 @@ namespace PlayableVehicles
                 float minY = ground.point.y + GroundClearance;
                 if (position.y < minY) position.y = minY;
             }
+            float seaFloor = Datum.LocalSeaY + GroundClearance;
+            if (position.y < seaFloor) position.y = seaFloor;
             return position;
         }
 

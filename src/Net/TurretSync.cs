@@ -7,7 +7,17 @@ namespace PlayableVehicles
     internal static class TurretSync
     {
         private const float SendInterval = 1f / 15f;
+        private const float KeepAliveInterval = 0.4f;
+        private const float AimDeltaSqr = 0.01f;
         private const float StaleTimeout = 1f;
+
+        private sealed class SentAim
+        {
+            public byte Station;
+            public GlobalPosition StationAim;
+            public GlobalPosition FreeAim;
+            public float KeepAliveAt;
+        }
 
         private sealed class RemoteAim
         {
@@ -20,6 +30,7 @@ namespace PlayableVehicles
         }
 
         private static float _nextSendTime;
+        private static readonly Dictionary<uint, SentAim> _sent = new Dictionary<uint, SentAim>();
 
         private static readonly Dictionary<uint, RemoteAim> _remote = new Dictionary<uint, RemoteAim>();
         private static readonly List<uint> _toRemove = new List<uint>();
@@ -44,13 +55,34 @@ namespace PlayableVehicles
         {
             if (vehicle == null || vehicle.disabled || driver == null) return;
 
+            uint id = vehicle.persistentID.Id;
             TurretController turrets = driver.Turrets;
+            byte station = (byte)Mathf.Clamp(turrets.SelectedStationIndex, 0, 255);
             GlobalPosition stationAim = turrets.StationAimPoint.ToGlobalPosition();
             GlobalPosition freeAim = turrets.CurrentAimPoint.ToGlobalPosition();
+            float now = Time.unscaledTime;
+            if (_sent.TryGetValue(id, out SentAim prev)
+                && prev.Station == station
+                && (stationAim - prev.StationAim).sqrMagnitude < AimDeltaSqr
+                && (freeAim - prev.FreeAim).sqrMagnitude < AimDeltaSqr
+                && now < prev.KeepAliveAt)
+            {
+                return;
+            }
+            if (prev == null)
+            {
+                prev = new SentAim();
+                _sent[id] = prev;
+            }
+            prev.Station = station;
+            prev.StationAim = stationAim;
+            prev.FreeAim = freeAim;
+            prev.KeepAliveAt = now + KeepAliveInterval;
+
             PvTurretAim message = new PvTurretAim
             {
-                VehicleId = vehicle.persistentID.Id,
-                Station = (byte)Mathf.Clamp(turrets.SelectedStationIndex, 0, 255),
+                VehicleId = id,
+                Station = station,
                 StationAimX = stationAim.x,
                 StationAimY = stationAim.y,
                 StationAimZ = stationAim.z,
@@ -60,6 +92,12 @@ namespace PlayableVehicles
             };
 
             int recipients = NetBridge.SendToModClients(message, Channel.Unreliable, exclude);
+        }
+
+        public static void ServerReset()
+        {
+            _sent.Clear();
+            _nextSendTime = 0f;
         }
 
         public static void OnTurretAim(INetworkPlayer _, PvTurretAim message)
@@ -96,10 +134,14 @@ namespace PlayableVehicles
                 Aim(aim);
             }
 
-            foreach (uint id in _toRemove)
+            for (int i = 0; i < _toRemove.Count; i++)
             {
-                PointDefence.Unmark(_remote[id].Turrets);
-                ControlRegistry.RemoveRemoteAimed(_remote[id].Vehicle);
+                uint id = _toRemove[i];
+                if (_remote.TryGetValue(id, out RemoteAim aim))
+                {
+                    PointDefence.Unmark(aim.Turrets);
+                    ControlRegistry.RemoveRemoteAimed(aim.Vehicle);
+                }
                 _remote.Remove(id);
             }
             _toRemove.Clear();

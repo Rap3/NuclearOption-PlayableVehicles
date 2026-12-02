@@ -11,9 +11,10 @@ come from the game, and kills, base captures and resupply are rewarded by the sa
 
 ## Features
 
-- **Buy vehicles & ships** at your faction's depots and airbases for the in-game price, and sell ground vehicles back
-  when you're done. Order from the tactical map without leaving your aircraft, or pick GROUND / NVL on the spawn
-  screen to start on land or at sea (with 3D previews and automatic deep-water placement at major coastal bases).
+- **Buy vehicles & ships** at your faction's depots, airbases, naval bases, **FOBs** (deployed in the field by supply trucks),
+  and **OTB-31 landing ships** (deploying ground vehicles directly onto nearby shore) for the in-game price, and sell
+  ground vehicles back when you're done. Order from the tactical map without leaving your aircraft, or pick GROUND / NVL
+  on the spawn screen to start on land or at sea (with 3D previews and automatic deep-water placement at major coastal bases).
 - **Drive** in third person. Every ground vehicle rides on its own running gear: wheels or tracks with suspension,
   tyre grip by surface, Ackermann steering, pivot turns for tracked vehicles, and an engine and gearbox matched to
   the real prototypes. Cannon fire kicks the hull back for real. More speed on roads than off them.
@@ -24,13 +25,15 @@ come from the game, and kills, base captures and resupply are rewarded by the sa
   the reticle with its reload ring shows where your shot will land. Turrets hold the sight line while moving, and the
   barrel marker warns when terrain blocks the shot (BLOCKED) or the shell won't reach (OUT OF REACH). Turret sights sit
   above turret roofs, and turretless missile launchers view from the ship's highest mast/radar vantage point.
-- **Weapon wheel and radial menu**, the game's own: hold Weapon Wheel to pick a weapon station/group, hold Radial Menu
-  for vehicle and ship actions — exit, deploy / stow, turret mode, fire control computer, night vision. The aircraft
-  radial menu gets a Drive Vehicle entry.
+- **Weapon wheel and radial menu**, the game's own: hold Weapon Wheel to pick a weapon station/group, hold Radial
+  Menu for vehicle and ship actions — exit, deploy / stow, turret mode, fire control computer, night vision, flip
+  overturned ground vehicles, deploy a field FOB (from a supply truck), or deploy ground vehicles onto shore (from an
+  `OTB-31` landing ship). The aircraft radial menu gets a Drive Vehicle entry.
 - **Artillery, missiles & guided shells.** The `B` fire control computer works out direct or indirect fire for
-  artillery, MLRS, ballistic missiles, SAMs and `Guided Shell` guns, with target selection on the tactical map.
+  artillery, MLRS, ballistic missiles, SAMs, `Guided Shell` guns and `90mm+` ship main guns, with target selection on the tactical map.
 - **Capture bases**: drive onto an enemy or neutral airfield and watch the capture progress.
-- **Resupply**: take a supply truck or supply ship (`Rearmer`) to friendly units requesting ammo and get rewarded for it.
+- **Resupply & repair**: take a supply truck or supply ship (`Rearmer` / `Atlas Class`) to friendly units requesting
+  ammo or repairs (including ship buoyancy restoration) and get rewarded for it.
 - **Towing and cargo**: a tractor can tow wheeled launchers, a flatbed truck can carry containers.
 - **Full gamepad support**: spawn screen mode/base/unit navigation (`LB/RB`, stick, `X`, `A`), 3D shop and `B`-menu
   navigation, radial menus, long-press `Turret Control` for boarding/exiting, and `Gear` for deploy.
@@ -98,6 +101,15 @@ bindings and mouse sensitivity carry over. Gamepads work too: bind a stick to Mo
 the game's controls menu. The mod's keys are ignored while the chat is open.
 
 ## Buying vehicles
+
+![Map icons](docs/map-icons.png)
+
+- **GroundDepot** — ground vehicle depot; spawns vehicles around the depot.
+- **LandingShip** — landing ship (`OTB-31`); deploys ground vehicles onto nearby shore.
+- **NavalBase** — naval base / coastal spawn point for ships.
+- **FOB** — Forward Operating Base deployed by a supply truck; spawns and sells ground vehicles in the field.
+  - Deploy a FOB from a supply truck's radial menu (`Deploy FOB`). You can pack it back up into a supply truck anytime using **PACK UP FOB** in the FOB's purchase menu.
+  - Each player can have up to **3 FOBs** when their faction has 3 or fewer players; above 3 players, the limit drops to **1 FOB** per player *(subject to change in future updates)*.
 
 Your faction's vehicle depots are marked on the tactical map. Select one, or one of your ground airbases, and press
 F7. A shop opens that looks like

@@ -20,6 +20,7 @@ namespace PlayableVehicles
 
         private static readonly Dictionary<(ulong, VehicleShop.CooldownGroup), float> _nextPurchaseTime =
             new Dictionary<(ulong, VehicleShop.CooldownGroup), float>();
+        private static readonly Dictionary<ulong, float> _nextShipPurchaseTime = new Dictionary<ulong, float>();
         private static readonly Dictionary<VehicleDepot, GateLock> _gates = new Dictionary<VehicleDepot, GateLock>();
         private static readonly Dictionary<GroundVehicle, Player> _buyers = new Dictionary<GroundVehicle, Player>();
         private static readonly Dictionary<GroundVehicle, ulong> _buyerKeys = new Dictionary<GroundVehicle, ulong>();
@@ -44,6 +45,60 @@ namespace PlayableVehicles
                 VehicleId = vehicle != null ? vehicle.persistentID.Id : 0u,
                 Wait = wait,
             }, Channel.Reliable);
+        }
+
+        public static void OnShipRequest(INetworkPlayer connection, PvShipPurchaseRequest message)
+        {
+            Player player = connection.Identity != null ? connection.Identity.GetComponent<Player>() : null;
+            PurchasePoint point = PurchasePoint.Resolve(PurchasePoint.PointKind.Airbase, message.AirbaseId);
+            ShipShop.TryGet(message.ShipIndex, out ShipDefinition definition);
+
+            VehicleShop.Result result = TryPurchaseShip(player, point, definition, out Ship ship, out float wait);
+            connection.Send(new PvShipPurchaseReply
+            {
+                Result = result,
+                ShipIndex = message.ShipIndex,
+                ShipId = ship != null ? ship.persistentID.Id : 0u,
+                Wait = wait,
+            }, Channel.Reliable);
+        }
+
+        public static VehicleShop.Result TryPurchaseShip(Player player, PurchasePoint point, ShipDefinition definition,
+            out Ship ship, out float wait)
+        {
+            ship = null;
+            wait = 0f;
+            if (!NetBridge.IsServer) return VehicleShop.Result.Unavailable;
+
+            VehicleShop.Result result = ShipShop.Check(player, point, definition);
+            if (result != VehicleShop.Result.Purchased) return result;
+
+            float now = Time.time;
+            ulong key = PlayerKey(player);
+            if (_nextShipPurchaseTime.TryGetValue(key, out float next) && now < next)
+            {
+                wait = next - now;
+                return VehicleShop.Result.Cooldown;
+            }
+
+            if (!NavalSpots.TryFind(point.Airbase, definition, out Vector3 position, out Quaternion rotation))
+            {
+                return VehicleShop.Result.NoSpace;
+            }
+
+            ship = SpawnShipAt(position, rotation, point.Airbase.CurrentHQ, definition);
+            if (ship == null) return VehicleShop.Result.Unavailable;
+
+            float price = ShipShop.Price(definition);
+            player.AddAllocation(-price);
+            ShipShop.ConsumeWarheads(player.HQ, definition);
+            float cooldown = ModConfig.NavalCooldown != null ? ModConfig.NavalCooldown.Value : 30f;
+            _nextShipPurchaseTime[key] = now + cooldown;
+            wait = cooldown;
+
+            GameAccess.PlayerConvoyDonationMessage(player, definition.unitName);
+            ModLog.Info("Ship purchase: " + player + " bought " + definition.unitName + " for " + UnitConverter.ValueReading(price) + " at " + point);
+            return VehicleShop.Result.Purchased;
         }
 
         public static VehicleShop.Result TryPurchase(Player player, PurchasePoint point, VehicleDefinition definition, bool deploy,
@@ -73,6 +128,19 @@ namespace PlayableVehicles
                 if (vehicle == null) return VehicleShop.Result.Unavailable;
                 _gates[depot] = new GateLock { Vehicle = vehicle, Time = now };
             }
+            else if (point.Ship != null)
+            {
+                if (!TryFindShipLandingSpot(point.Ship, definition, out Vector3 position, out Quaternion rotation)) return VehicleShop.Result.NoSpace;
+                vehicle = SpawnAt(position, rotation, point.Ship.NetworkHQ, definition, player);
+                if (vehicle == null) return VehicleShop.Result.Unavailable;
+            }
+            else if (point.Fob != null)
+            {
+                if (FobSystem.IsContested(point.Fob)) return VehicleShop.Result.DepotBusy;
+                if (!FobSystem.TryFindSpawnSpot(point.Fob, definition, out Vector3 position, out Quaternion rotation)) return VehicleShop.Result.NoSpace;
+                vehicle = SpawnAt(position, rotation, point.Fob.NetworkHQ, definition, player);
+                if (vehicle == null) return VehicleShop.Result.Unavailable;
+            }
             else
             {
                 if (!AirbaseSpots.TryFind(point.Airbase, point.Anchor, definition, out Vector3 position, out Quaternion rotation)) return VehicleShop.Result.NoSpace;
@@ -82,7 +150,7 @@ namespace PlayableVehicles
 
             player.AddAllocation(-price);
             VehicleShop.ConsumeWarheads(player.HQ, definition);
-            float cooldown = VehicleShop.Cooldown(definition);
+            float cooldown = VehicleShop.Cooldown(definition) + (point.IsShip || point.IsFob ? 30f : 0f);
             _nextPurchaseTime[cooldownKey] = now + cooldown;
             wait = cooldown;
             PruneBuyers();
@@ -132,7 +200,7 @@ namespace PlayableVehicles
             return _buyerKeys.TryGetValue(vehicle, out ulong key) && key == PlayerKey(player);
         }
 
-        private static ulong PlayerKey(Player player)
+        internal static ulong PlayerKey(Player player)
         {
             if (player.SteamID != 0UL) return player.SteamID;
             if (player.PlayerIndex > 0) return 0x8000000000000000UL | (uint)player.PlayerIndex;
@@ -180,6 +248,60 @@ namespace PlayableVehicles
                 rotation, Vector3.zero, hq, null, 1f, true, owner);
         }
 
+        private static readonly float[] LandingForwardOffsets = { 18f, 22f, 27f, 15f, -18f };
+        private static readonly float[] LandingLateralOffsets = { 0f, -5f, 5f, -10f, 10f };
+
+        internal static bool TryFindShipLandingSpot(Ship ship, VehicleDefinition definition, out Vector3 position, out Quaternion rotation)
+        {
+            position = Vector3.zero;
+            rotation = Quaternion.identity;
+            if (ship == null || definition == null) return false;
+
+            Transform st = ship.transform;
+            Vector3 flatForward = new Vector3(st.forward.x, 0f, st.forward.z);
+            if (flatForward.sqrMagnitude < 1e-4f) flatForward = Vector3.forward;
+            flatForward.Normalize();
+            Vector3 flatRight = new Vector3(flatForward.z, 0f, -flatForward.x);
+
+            float radius = Mathf.Max(definition.width, definition.length) * 0.55f + 1f;
+            float seaY = Datum.LocalSeaY;
+            Vector3 originBase = st.position;
+
+            for (int f = 0; f < LandingForwardOffsets.Length; f++)
+            {
+                float fwd = LandingForwardOffsets[f];
+                for (int l = 0; l < LandingLateralOffsets.Length; l++)
+                {
+                    Vector3 probe = originBase + flatForward * fwd + flatRight * LandingLateralOffsets[l] + Vector3.up * 30f;
+                    if (!Physics.Raycast(probe, Vector3.down, out RaycastHit hit, 60f, PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))
+                    {
+                        continue;
+                    }
+                    if (hit.point.y < seaY - 0.6f) continue;
+                    if (hit.normal.y < 0.8f) continue;
+
+                    Vector3 checkCenter = hit.point + Vector3.up * (radius * 0.6f + 0.5f);
+                    if (Physics.CheckSphere(checkCenter, radius * 0.6f, ~(PhysicsLayers.StaticsMask | PhysicsLayers.WaterMask), QueryTriggerInteraction.Ignore))
+                    {
+                        continue;
+                    }
+
+                    position = hit.point;
+                    Vector3 dir = fwd >= 0f ? flatForward : -flatForward;
+                    rotation = Quaternion.LookRotation(dir, hit.normal);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static Ship SpawnShipAt(Vector3 position, Quaternion rotation, FactionHQ hq, ShipDefinition definition)
+        {
+            Spawner spawner = NetworkSceneSingleton<Spawner>.i;
+            if (spawner == null || hq == null || definition == null || definition.unitPrefab == null) return null;
+            return spawner.SpawnShip(definition.unitPrefab, position.ToGlobalPosition(), rotation, hq, null, 1f, true);
+        }
+
         private static void PruneBuyers()
         {
             _deadBuyers.Clear();
@@ -197,6 +319,7 @@ namespace PlayableVehicles
         public static void Reset()
         {
             _nextPurchaseTime.Clear();
+            _nextShipPurchaseTime.Clear();
             _gates.Clear();
             _buyers.Clear();
             _buyerKeys.Clear();

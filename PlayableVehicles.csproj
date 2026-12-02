@@ -4,7 +4,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>PlayableVehicles</AssemblyName>
     <RootNamespace>PlayableVehicles</RootNamespace>
-    <Version>1.1.2</Version>
+    <Version>1.2.3</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
@@ -24,7 +24,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="tools/**;docs/**;dist/**" />
+    <Compile Remove="tools/**;docs/**;dist/**;incoming/**" />
     <None Remove="tools/**;dist/**" />
   </ItemGroup>
 

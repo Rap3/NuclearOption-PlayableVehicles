@@ -139,12 +139,19 @@ namespace PlayableVehicles
                 _finished = true;
                 return false;
             }
-            if (ControlRegistry.IsControlled(_vehicle) || _vehicle.IsSlung())
+            if (ControlRegistry.IsControlled(_vehicle) || _vehicle.IsSlung() || IsCargoOrAirdrop(_vehicle))
             {
                 Suspend();
                 return false;
             }
             return true;
+        }
+
+        private bool IsCargoOrAirdrop(GroundVehicle v)
+        {
+            if (v.transform.parent != null && v.transform.parent != Datum.origin) return true;
+            if (!_active && !v.enabled) return true;
+            return v.GetComponentInChildren<CargoDeploymentSystem>() != null;
         }
 
         private const float LodInterval = 1f;

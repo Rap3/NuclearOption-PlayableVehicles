@@ -9,7 +9,7 @@ namespace PlayableVehicles
     {
         public static bool IsActive { get; private set; }
         public static bool IsClientDriver => IsActive && _mode == VehicleDriver.DriveMode.ClientDriver;
-        public static bool AircraftHandsOff => IsActive || VehicleSelectionMenu.IsOpen;
+        public static bool AircraftHandsOff => IsActive || VehicleSelectionMenu.IsOpen || ShipSession.IsActive;
         private static VehicleDriver.DriveMode _mode;
         public static GroundVehicle Vehicle { get; private set; }
         public static VehicleDriver Driver { get; private set; }
@@ -161,10 +161,17 @@ namespace PlayableVehicles
 
         public static void Toggle()
         {
+            if (ShipSession.IsActive)
+            {
+                ShipSession.Exit("F7");
+                return;
+            }
             if (IsActive) Exit(HasLivingAircraft() ? "Exited vehicle. Returned to aircraft view." : "Exited vehicle. Returning to the spawn screen.");
             else if (VehicleSelectionMenu.IsOpen) VehicleSelectionMenu.Close();
             else if (PurchasePanel.IsOpen) PurchasePanel.Close();
+            else if (ShipPurchasePanel.IsOpen) ShipPurchasePanel.Close();
             else if (!DynamicMap.mapMaximized && AsVehicle(FollowedUnit()) != null) TryEnterSelected();
+            else if (ShipSession.FindSelectedShip() != null) ShipSession.TryEnterSelected();
             else if (TryGetSelectedPoint(out PurchasePoint point))
             {
                 if (VehicleSelectionMenu.Available) VehicleSelectionMenu.Open(point);

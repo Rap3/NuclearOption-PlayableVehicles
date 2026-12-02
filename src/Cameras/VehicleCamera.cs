@@ -14,18 +14,27 @@ namespace PlayableVehicles
         private readonly CameraShake _shake = new CameraShake();
         private static readonly ErrorThrottle StabilizerErrors = new ErrorThrottle("TurretController.StabilizeTurrets");
 
-        private GroundVehicle _vehicle;
+        private Unit _vehicle;
         private Camera _cam;
         private float _defaultFov = 60f;
         private float _fovSmooth = 60f;
         private float _magnification = 1f;
         private bool _wasZoomed;
+        private bool _onOptic;
+        private bool _wasOptic;
         private float _tauInc;
         private Vector3 _aimOrigin;
         private bool _hasAimOrigin;
         private bool _projectileMode;
+        private float _rollSmooth;
 
         public bool IsZoomed { get; private set; }
+        public bool BridgeView => _rig.BridgeView;
+
+        public void ToggleBridgeView()
+        {
+            _rig.ToggleBridgeView();
+        }
 
         public Ray AimRay { get; private set; }
         public bool HasAimRay { get; private set; }
@@ -51,12 +60,12 @@ namespace PlayableVehicles
 
         public static Ray ViewRay(Camera camera)
         {
-            VehicleCamera view = VehicleSession.ViewCamera;
-            if (VehicleSession.IsActive && view != null && view.HasAimRay) return view.AimRay;
+            VehicleCamera view = VehicleSession.ViewCamera ?? ShipSession.Camera;
+            if ((VehicleSession.IsActive || ShipSession.IsActive) && view != null && view.HasAimRay) return view.AimRay;
             return camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         }
 
-        public void Attach(GroundVehicle vehicle)
+        public void Attach(Unit vehicle)
         {
             _vehicle = vehicle;
             _cam = ResolveCamera();
@@ -66,6 +75,7 @@ namespace PlayableVehicles
 
             IsZoomed = false;
             _fovSmooth = _defaultFov;
+            _rollSmooth = 0f;
             _magnification = 1f;
             _wasZoomed = false;
             _tauInc = 0f;
@@ -126,9 +136,10 @@ namespace PlayableVehicles
 
             if (InputGate.MouseLookAllowed && !VehicleRadialMenu.IsOpen) _rig.ReadInput();
             IsZoomed = _rig.IsZoomed;
+            _onOptic = IsZoomed && !_rig.BinocularHeld && GunSight.HasOptic(_vehicle);
             _shake.Watch(_vehicle);
 
-            float dt = Mathf.Max(Time.deltaTime, 1e-4f);
+            float dt = Mathf.Clamp(Time.deltaTime, 1e-4f, 0.05f);
 
             try
             {
@@ -159,14 +170,23 @@ namespace PlayableVehicles
                 if (IsZoomed)
                 {
                     _rig.ResetSightZoom();
-                    GunSight.ApplyOcclusion(_vehicle);
                 }
-                else GunSight.RestoreOcclusion();
             }
             _tauInc = Mathf.MoveTowards(_tauInc, 0f, TauIncDecay * dt);
+            if (_onOptic != _wasOptic)
+            {
+                _wasOptic = _onOptic;
+                if (_onOptic) GunSight.ApplyOcclusion(_vehicle);
+                else GunSight.RestoreOcclusion();
+            }
 
+            float baseFov = _defaultFov;
+            if (!IsZoomed && !projectile && _vehicle is Ship shipForFov && ModConfig.ShipDynamicFov.Value)
+            {
+                baseFov += Mathf.Clamp01(shipForFov.speed / 25f) * 4.5f;
+            }
             float zoomFov = SightFov(_rig.SightZoom);
-            _fovSmooth = Approach(_fovSmooth, IsZoomed ? zoomFov : _defaultFov, ModConfig.CameraZoomTau.Value, dt);
+            _fovSmooth = Approach(_fovSmooth, IsZoomed ? zoomFov : baseFov, ModConfig.CameraZoomTau.Value, dt);
             _cam.fieldOfView = _fovSmooth;
             _magnification = _defaultFov > 1f
                 ? Mathf.Tan(_defaultFov * Mathf.Deg2Rad * 0.5f) / Mathf.Max(Mathf.Tan(_fovSmooth * Mathf.Deg2Rad * 0.5f), 1e-4f)
@@ -189,7 +209,18 @@ namespace PlayableVehicles
             right.Normalize();
             Vector3 up = Vector3.Cross(forward, right);
 
+            float wishRoll = 0f;
+            if (!_onOptic && !projectile && _vehicle is Ship shipForRoll && ModConfig.ShipCameraRoll.Value)
+            {
+                float yawRate = shipForRoll.rb != null ? shipForRoll.rb.angularVelocity.y * Mathf.Rad2Deg : 0f;
+                float hullRoll = Mathf.Asin(Mathf.Clamp(Vector3.Dot(shipForRoll.transform.right, Vector3.up), -1f, 1f)) * Mathf.Rad2Deg;
+                wishRoll = Mathf.Clamp(-yawRate * 0.35f + hullRoll * 0.35f, -2.5f, 2.5f);
+            }
+            _rollSmooth = Approach(_rollSmooth, wishRoll, 0.35f, dt);
+            Vector3 rolledUp = Mathf.Abs(_rollSmooth) > 0.01f ? (Quaternion.AngleAxis(_rollSmooth, forward) * up) : up;
+
             Vector3 pivot = _rig.Pivot(dt);
+            bool bridge = _rig.IsShip && _rig.BridgeView && !IsZoomed && !projectile;
             Vector3 position;
             Quaternion rotation;
             Vector3 aimOrigin;
@@ -203,17 +234,18 @@ namespace PlayableVehicles
             }
             else if (IsZoomed)
             {
-                bool onOptic = GunSight.TryGetOpticPoint(_vehicle, out Vector3 sightPos);
-                position = onOptic ? sightPos : _rig.ThirdPersonPosition(pivot, forward, up);
-                rotation = Quaternion.LookRotation(forward, up);
+                Vector3 sightPos = default;
+                bool onOptic = _onOptic && GunSight.TryGetOpticPoint(_vehicle, out sightPos);
+                position = onOptic ? sightPos : (_rig.IsShip && _rig.BridgeView ? _rig.BridgePosition(dt) : _rig.ThirdPersonPosition(pivot, forward, up, dt));
+                rotation = Quaternion.LookRotation(forward, rolledUp);
                 aimOrigin = position;
                 _aimOrigin = position;
                 _hasAimOrigin = true;
             }
             else
             {
-                position = _rig.ThirdPersonPosition(pivot, forward, up);
-                rotation = Quaternion.LookRotation(forward, up);
+                position = bridge ? _rig.BridgePosition(dt) : _rig.ThirdPersonPosition(pivot, forward, up, dt);
+                rotation = Quaternion.LookRotation(forward, rolledUp);
                 if (!_hasAimOrigin)
                 {
                     _aimOrigin = position;

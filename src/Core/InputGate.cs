@@ -9,6 +9,7 @@ namespace PlayableVehicles
         public const string Fire = "Fire";
         public const string NextWeapon = "Next Weapon";
         public const string PreviousWeapon = "Previous Weapon";
+        public const string TurretControl = "Turret Control";
         public const string TargetSelect = "Select";
         public const string TargetCancel = "Cancel";
         public const string PanView = "Pan View";
@@ -18,6 +19,10 @@ namespace PlayableVehicles
         public const string MoveLongitudinal = "Move Longitudinal";
         public const string MoveLateral = "Move Lateral";
         public const string Throttle = "Throttle";
+        public const string Gear = "Gear";
+        public const string NavLights = "Nav Lights";
+        public const string LinkGuns = "Link Guns";
+        public const string Brake = "Brake";
     }
 
     internal static class InputGate
@@ -45,11 +50,81 @@ namespace PlayableVehicles
             return player != null && player.GetButtonTimedPressUp(action, 0f, PlayerSettings.clickDelay);
         }
 
+        public static bool ActionDown(string action)
+        {
+            Player player = GameManager.playerInput;
+            return player != null && player.GetButtonDown(action);
+        }
+
+        public static bool ActionLongPressed(string action)
+        {
+            Player player = GameManager.playerInput;
+            return player != null && player.GetButtonTimedPressDown(action, PlayerSettings.pressDelay);
+        }
+
+        public static bool UsingGamepad
+        {
+            get
+            {
+                Player player = GameManager.playerInput;
+                if (player == null || !ReInput.isReady) return false;
+                Controller last = player.controllers.GetLastActiveController();
+                return last != null && last.type == ControllerType.Joystick;
+            }
+        }
+
         public static float ActionAxis(string action)
         {
             Player player = GameManager.playerInput;
             return player != null ? player.GetAxis(action) : 0f;
         }
+
+        public static string KeyLabel(string action)
+        {
+            try
+            {
+                Player player = GameManager.playerInput;
+                if (player != null && ReInput.isReady)
+                {
+                    if (UsingGamepad)
+                    {
+                        foreach (Joystick joy in player.controllers.Joysticks)
+                        {
+                            foreach (ActionElementMap element in player.controllers.maps.ElementMapsWithAction(
+                                ControllerType.Joystick, joy.id, action, true))
+                            {
+                                return element.elementIdentifierName;
+                            }
+                        }
+                    }
+                    Keyboard keyboard = player.controllers.Keyboard;
+                    if (keyboard != null)
+                    {
+                        foreach (ActionElementMap element in player.controllers.maps.ElementMapsWithAction(
+                            ControllerType.Keyboard, keyboard.id, action, true))
+                        {
+                            return element.elementIdentifierName;
+                        }
+                    }
+                    Mouse mouse = player.controllers.Mouse;
+                    if (mouse != null)
+                    {
+                        foreach (ActionElementMap element in player.controllers.maps.ElementMapsWithAction(
+                            ControllerType.Mouse, mouse.id, action, true))
+                        {
+                            return element.elementIdentifierName;
+                        }
+                    }
+                }
+            }
+            catch (System.Exception e)
+            {
+                KeyLabelErrors.Report(e);
+            }
+            return action.ToUpperInvariant();
+        }
+
+        private static readonly ErrorThrottle KeyLabelErrors = new ErrorThrottle("InputGate.KeyLabel");
 
         public static bool KeyDown(KeyCode key)
         {

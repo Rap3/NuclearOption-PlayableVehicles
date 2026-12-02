@@ -201,6 +201,7 @@ namespace PlayableVehicles
         private static void OnStateRequest(INetworkPlayer connection, PvStateRequest _)
         {
             KillCredit.SendStateTo(connection);
+            FobSystem.SendStateTo(connection);
             foreach (CargoMount mount in CargoMount.Active)
             {
                 if (mount != null && mount.Container != null && !mount.Container.disabled)
@@ -229,8 +230,14 @@ namespace PlayableVehicles
             handler.RegisterHandler<PvLogisticsRequest>(FromModClient<PvLogisticsRequest>(LogisticsLink.OnRequest), false);
             handler.RegisterHandler<PvHello>(OnHello, false);
             handler.RegisterHandler<PvPurchaseRequest>(FromModClient<PvPurchaseRequest>(PurchaseServer.OnRequest), false);
+            handler.RegisterHandler<PvShipPurchaseRequest>(FromModClient<PvShipPurchaseRequest>(PurchaseServer.OnShipRequest), false);
             handler.RegisterHandler<PvSellRequest>(FromModClient<PvSellRequest>(PurchaseServer.OnSellRequest), false);
             handler.RegisterHandler<PvStateRequest>(FromModClient<PvStateRequest>(OnStateRequest), false);
+            handler.RegisterHandler<PvShipEnterRequest>(FromModClient<PvShipEnterRequest>(ShipRemoteDriver.OnEnter), false);
+            handler.RegisterHandler<PvShipExitRequest>(FromModClient<PvShipExitRequest>(ShipRemoteDriver.OnExit), false);
+            handler.RegisterHandler<PvShipInput>(FromModClient<PvShipInput>(ShipRemoteDriver.OnInput), false);
+            handler.RegisterHandler<PvDeployFobRequest>(FromModClient<PvDeployFobRequest>(FobSystem.OnDeployRequest), false);
+            handler.RegisterHandler<PvPackFobRequest>(FromModClient<PvPackFobRequest>(FobSystem.OnPackRequest), false);
             ModLog.Info("Multiplayer: server handlers registered (protocol " + PvProtocol.Version + ")");
         }
 
@@ -241,10 +248,13 @@ namespace PlayableVehicles
             MessageHandler handler = _hooked.Client.MessageHandler;
             handler.RegisterHandler<PvVersion>(ClientLink.OnVersion, false);
             handler.RegisterHandler<PvSessionReply>(FromCompatibleHost<PvSessionReply>(ClientLink.OnReply), false);
+            handler.RegisterHandler<PvShipSessionReply>(FromCompatibleHost<PvShipSessionReply>(ShipClientLink.OnReply), false);
             handler.RegisterHandler<PvTurretAim>(FromCompatibleHost<PvTurretAim>(TurretSync.OnTurretAim), false);
+            handler.RegisterHandler<PvShipTurretAim>(FromCompatibleHost<PvShipTurretAim>(ShipTurretSync.OnTurretAim), false);
             handler.RegisterHandler<PvHit>(FromCompatibleHost<PvHit>(HitFeedback.OnRemoteHit), false);
             handler.RegisterHandler<PvDriver>(FromCompatibleHost<PvDriver>(KillCredit.OnDriverMessage), false);
             handler.RegisterHandler<PvPurchaseReply>(FromCompatibleHost<PvPurchaseReply>(PurchaseClient.OnReply), false);
+            handler.RegisterHandler<PvShipPurchaseReply>(FromCompatibleHost<PvShipPurchaseReply>(PurchaseClient.OnShipReply), false);
             handler.RegisterHandler<PvSellReply>(FromCompatibleHost<PvSellReply>(PurchaseClient.OnSellReply), false);
             handler.RegisterHandler<PvNotice>(FromCompatibleHost<PvNotice>(ClientLink.OnNotice), false);
             handler.RegisterHandler<PvDamageDirection>(FromCompatibleHost<PvDamageDirection>(HitFeedback.OnDamageDirection), false);
@@ -253,6 +263,7 @@ namespace PlayableVehicles
             handler.RegisterHandler<PvInputEcho>(FromCompatibleHost<PvInputEcho>(ClientLink.OnInputEcho), false);
             handler.RegisterHandler<PvIncomingHit>(FromCompatibleHost<PvIncomingHit>(HitFeedback.OnIncomingHit), false);
             handler.RegisterHandler<PvAmmoState>(FromCompatibleHost<PvAmmoState>(AmmoSync.OnAmmoState), false);
+            handler.RegisterHandler<PvFobState>(FromCompatibleHost<PvFobState>(FobSystem.OnFobState), false);
             handler.RegisterHandler<PvServerRules>(OnServerRules, false);
         }
 
@@ -280,7 +291,11 @@ namespace PlayableVehicles
         private static void OnServerStopped()
         {
             RemoteDrivers.EndAll();
+            ShipRemoteDriver.EndAll();
+            TurretSync.ServerReset();
+            ShipTurretSync.ServerReset();
             PurchaseServer.Reset();
+            FobSystem.Reset();
             _modClients.Clear();
             _helloDeadline.Clear();
             _kickReason.Clear();
@@ -292,6 +307,7 @@ namespace PlayableVehicles
         private static void OnServerDisconnected(INetworkPlayer connection)
         {
             RemoteDrivers.OnDisconnected(connection);
+            ShipRemoteDriver.OnDisconnected(connection);
             _modClients.Remove(connection);
             ClearRequireMod(connection);
         }
@@ -299,10 +315,14 @@ namespace PlayableVehicles
         private static void OnClientDisconnected()
         {
             ClientLink.OnDisconnected();
+            ShipClientLink.OnDisconnected();
             TurretSync.ClientReset();
+            ShipTurretSync.ClientReset();
+            AmmoSync.ClientReset();
             PurchaseClient.Reset();
             LogisticsLink.ClientReset();
             VehicleAccess.ClientReset();
+            FobSystem.Reset();
             KillCredit.RestoreAll();
             _clientHandlersRegistered = false;
         }

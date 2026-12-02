@@ -53,7 +53,7 @@ namespace PlayableVehicles
 
         private static bool Prefix()
         {
-            return !VehicleSession.IsActive;
+            return !VehicleSession.IsActive && !ShipSession.IsActive;
         }
     }
 
@@ -68,6 +68,7 @@ namespace PlayableVehicles
             try
             {
                 if (VehicleSession.IsActive) VehicleSession.ViewCamera?.AddShake(__0, __1);
+                else if (ShipSession.IsActive) ShipSession.Camera?.AddShake(__0, __1);
             }
             catch (Exception e)
             {
@@ -82,6 +83,7 @@ namespace PlayableVehicles
         private static void Postfix()
         {
             VehicleSession.UpdateCamera();
+            ShipSession.UpdateCamera();
         }
     }
 }

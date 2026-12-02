@@ -12,7 +12,16 @@ namespace PlayableVehicles
         {
             try
             {
-                if (!ControlRegistry.TurretsOverridden(GameAccess.TurretAttachedUnit(__instance))) return true;
+                Unit attached = GameAccess.TurretAttachedUnit(__instance);
+                if (!ControlRegistry.TurretsOverridden(attached)) return true;
+
+                if (attached is Ship)
+                {
+                    ShipWeapons weapons = ShipDriver.WeaponsFor(attached);
+                    if (weapons != null) return !weapons.IsManual(__instance);
+                    return !ShipTurretSync.IsRemoteManual(__instance);
+                }
+
                 return PointDefence.RunsVanilla(__instance);
             }
             catch (Exception e)

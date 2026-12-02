@@ -11,10 +11,13 @@ namespace PlayableVehicles
         private const float InactiveAlpha = 0.45f;
         private const float FallbackRowHeight = 26f;
         private const int SlotKeys = 3;
+        private const float IconScale = 0.7f;
 
         private sealed class Row
         {
             public WeaponStation Station;
+            public List<WeaponStation> Stations;
+            public string DisplayName;
             public GameHudParts.WeaponPanel Panel;
             public CanvasGroup Group;
             public TextMeshProUGUI Text;
@@ -33,48 +36,75 @@ namespace PlayableVehicles
 
         public override void Build(RectTransform root, HudContext context)
         {
-            List<WeaponStation> stations = context.Vehicle.weaponStations;
-            if (stations == null) return;
-
             float y = Margin;
+            if (context.Ship != null)
+            {
+                var groups = new List<ShipWeapons.WeaponGroup>();
+                ShipWeapons.BuildGroups(context.Ship, groups);
+                for (int i = groups.Count - 1; i >= 0; i--)
+                {
+                    ShipWeapons.WeaponGroup group = groups[i];
+                    string key = groups.Count > 1 && i < 9 ? "[" + (i + 1) + "]" : "";
+                    AddRow(root, group.PrimaryStation, group.Stations, group.Name, key, i, ref y);
+                }
+                return;
+            }
+
+            List<WeaponStation> stations = context.Unit.weaponStations;
+            if (stations == null) return;
             for (int i = stations.Count - 1; i >= 0; i--)
             {
                 WeaponStation station = stations[i];
                 if (station == null || station.WeaponInfo == null) continue;
-                var row = new Row { Station = station, Panel = GameHudParts.Weapon(root) };
-                if (stations.Count > 1 && i < SlotKeys) row.Key = "[" + (i + 1) + "]";
-                RectTransform rect;
-                float height;
-                if (row.Panel != null)
-                {
-                    rect = row.Panel.Root;
-                    height = (row.Panel.Size.y > 1f ? row.Panel.Size.y : rect.sizeDelta.y) * rect.localScale.y;
-                    if (row.Panel.Icon != null)
-                    {
-                        Sprite icon = IconOf(station.WeaponInfo);
-                        row.Panel.Icon.sprite = icon;
-                        row.Panel.Icon.enabled = icon != null;
-                    }
-                    if (row.Panel.Name == null) row.Panel.Name = NameLine(row.Panel);
-                    row.Panel.Name.text = station.Cargo ? "Cargo (" + station.WeaponInfo.weaponName + ")" : station.WeaponInfo.weaponName;
-                    if (row.Key.Length > 0) KeyLabel(row.Panel, row.Key);
-                }
-                else
-                {
-                    row.Text = HudStyle.CreateText("Weapon" + i, root, Vector2.zero, Vector2.zero, new Vector2(420f, FallbackRowHeight),
-                        20f, TextAlignmentOptions.Right);
-                    rect = row.Text.rectTransform;
-                    height = FallbackRowHeight;
-                }
-                rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
-                rect.pivot = new Vector2(1f, 0f);
-                rect.anchoredPosition = new Vector2(-Margin, y);
-                row.Group = rect.gameObject.AddComponent<CanvasGroup>();
-                row.Group.interactable = false;
-                row.Group.blocksRaycasts = false;
-                y += height + Spacing;
-                _rows.Add(row);
+                string key = stations.Count > 1 && i < SlotKeys ? "[" + (i + 1) + "]" : "";
+                string displayName = station.Cargo ? "Cargo (" + station.WeaponInfo.weaponName + ")" : station.WeaponInfo.weaponName;
+                AddRow(root, station, null, displayName, key, i, ref y);
             }
+        }
+
+        private void AddRow(RectTransform root, WeaponStation station, List<WeaponStation> groupStations,
+            string displayName, string key, int index, ref float y)
+        {
+            var row = new Row
+            {
+                Station = station,
+                Stations = groupStations,
+                DisplayName = displayName,
+                Key = key,
+                Panel = GameHudParts.Weapon(root)
+            };
+            RectTransform rect;
+            float height;
+            if (row.Panel != null)
+            {
+                rect = row.Panel.Root;
+                height = (row.Panel.Size.y > 1f ? row.Panel.Size.y : rect.sizeDelta.y) * rect.localScale.y;
+                if (row.Panel.Icon != null)
+                {
+                    Sprite icon = IconOf(station.WeaponInfo);
+                    row.Panel.Icon.sprite = icon;
+                    row.Panel.Icon.enabled = icon != null;
+                    row.Panel.Icon.rectTransform.localScale = Vector3.one * IconScale;
+                }
+                if (row.Panel.Name == null) row.Panel.Name = NameLine(row.Panel);
+                row.Panel.Name.text = displayName;
+                if (row.Key.Length > 0) KeyLabel(row.Panel, row.Key);
+            }
+            else
+            {
+                row.Text = HudStyle.CreateText("Weapon" + index, root, Vector2.zero, Vector2.zero, new Vector2(420f, FallbackRowHeight),
+                    20f, TextAlignmentOptions.Right);
+                rect = row.Text.rectTransform;
+                height = FallbackRowHeight;
+            }
+            rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
+            rect.pivot = new Vector2(1f, 0f);
+            rect.anchoredPosition = new Vector2(-Margin, y);
+            row.Group = rect.gameObject.AddComponent<CanvasGroup>();
+            row.Group.interactable = false;
+            row.Group.blocksRaycasts = false;
+            y += height + Spacing;
+            _rows.Add(row);
         }
 
         internal static Sprite IconOf(WeaponInfo info)
@@ -143,7 +173,23 @@ namespace PlayableVehicles
             label.color = HudStyle.Normal;
         }
 
-        private static string AmmoReadout(Row row, in AmmoSync.View view, bool remote)
+        private static AmmoSync.View GroupAmmo(Unit unit, Row row)
+        {
+            if (row.Stations == null || row.Stations.Count <= 1) return AmmoSync.Of(unit, row.Station);
+            var sum = new AmmoSync.View();
+            for (int i = 0; i < row.Stations.Count; i++)
+            {
+                AmmoSync.View part = AmmoSync.Of(unit, row.Stations[i]);
+                sum.Loaded += part.Loaded;
+                sum.Total += part.Total;
+                sum.Ammo += part.Ammo;
+                if (part.Reloading) sum.Reloading = true;
+                if (part.ReloadProgress > sum.ReloadProgress) sum.ReloadProgress = part.ReloadProgress;
+            }
+            return sum;
+        }
+
+        private static string AmmoReadout(Row row, in AmmoSync.View view, bool useSyncedFormat)
         {
             if (row.AmmoText == null || view.Loaded != row.AmmoLoaded || view.Total != row.AmmoTotal || view.Ammo != row.AmmoCount
                 || view.Reloading != row.AmmoReloading)
@@ -152,32 +198,34 @@ namespace PlayableVehicles
                 row.AmmoTotal = view.Total;
                 row.AmmoCount = view.Ammo;
                 row.AmmoReloading = view.Reloading;
-                row.AmmoText = remote ? AmmoSync.Readout(view) : row.Station.GetAmmoReadout();
+                row.AmmoText = useSyncedFormat ? AmmoSync.Readout(view) : row.Station.GetAmmoReadout();
             }
             return row.AmmoText;
         }
 
         public override void Refresh(HudContext context)
         {
-            WeaponStation selected = context.Turrets.SelectedStation;
-            bool remote = VehicleSession.IsClientDriver;
+            WeaponStation selected = context.Ship != null
+                ? (ShipSession.Weapons != null ? ShipSession.Weapons.CurrentStation : null)
+                : context.Turrets != null ? context.Turrets.SelectedStation : null;
+            bool remote = VehicleSession.IsClientDriver || ShipSession.IsClientDriver;
             foreach (Row row in _rows)
             {
                 WeaponStation station = row.Station;
-                float alpha = station == selected ? 1f : InactiveAlpha;
+                bool isSelected = row.Stations != null ? row.Stations.Contains(selected) : station == selected;
+                float alpha = isSelected ? 1f : InactiveAlpha;
                 if (!Mathf.Approximately(row.Group.alpha, alpha)) row.Group.alpha = alpha;
 
-                AmmoSync.View view = AmmoSync.Of(context.Vehicle, station);
+                AmmoSync.View view = GroupAmmo(context.Unit, row);
                 Color baseColor = view.Ammo > 0 ? HudStyle.Normal : HudStyle.Alert;
-                string ammo = AmmoReadout(row, view, remote);
+                string ammo = AmmoReadout(row, view, remote || (row.Stations != null && row.Stations.Count > 1));
                 if (row.Panel == null)
                 {
-                    bool isSelected = station == selected;
                     if (row.LineText == null || isSelected != row.LineSelected || !ReferenceEquals(ammo, row.LineAmmo))
                     {
                         row.LineSelected = isSelected;
                         row.LineAmmo = ammo;
-                        row.LineText = (isSelected ? "> " : "") + (row.Key.Length > 0 ? row.Key + " " : "") + station.WeaponInfo.weaponName + "  " + ammo;
+                        row.LineText = (isSelected ? "> " : "") + (row.Key.Length > 0 ? row.Key + " " : "") + row.DisplayName + "  " + ammo;
                         row.Text.text = row.LineText;
                     }
                     row.Text.color = baseColor;

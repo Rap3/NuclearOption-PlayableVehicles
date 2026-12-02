@@ -35,13 +35,17 @@ namespace PlayableVehicles
 
         public override void Build(RectTransform root, HudContext context)
         {
-            foreach (UnitPart part in context.Vehicle.GetComponentsInChildren<UnitPart>(true))
+            Unit unit = context.Unit;
+            if (unit != null)
             {
-                if (part == null) continue;
-                _parts.Add(part);
-                _hitPoints.Add(part.hitPoints);
+                foreach (UnitPart part in unit.GetComponentsInChildren<UnitPart>(true))
+                {
+                    if (part == null) continue;
+                    _parts.Add(part);
+                    _hitPoints.Add(part.hitPoints);
+                }
+                SnapshotCredit(unit);
             }
-            SnapshotCredit(context.Vehicle);
 
             Sprite sprite = null;
             Material material = null;
@@ -80,7 +84,8 @@ namespace PlayableVehicles
 
         public override void Tick(HudContext context)
         {
-            GroundVehicle vehicle = context.Vehicle;
+            Unit vehicle = context.Unit;
+            if (vehicle == null) return;
             Vector3 damagedPart = Vector3.zero;
             bool hit = false;
             for (int i = 0; i < _parts.Count; i++)
@@ -96,7 +101,11 @@ namespace PlayableVehicles
                 _hitPoints[i] = hp;
             }
 
-            if (hit) VehicleSession.ViewCamera?.AddShake(0.35f, 0.3f);
+            if (hit)
+            {
+                if (VehicleSession.IsActive) VehicleSession.ViewCamera?.AddShake(0.35f, 0.3f);
+                else ShipSession.Camera?.AddShake(0.35f, 0.3f);
+            }
 
             if (VehicleSession.IsClientDriver)
             {
@@ -112,7 +121,7 @@ namespace PlayableVehicles
             Show(direction);
         }
 
-        private void TickClient(GroundVehicle vehicle, bool hit, Vector3 damagedPart)
+        private void TickClient(Unit vehicle, bool hit, Vector3 damagedPart)
         {
             HitFeedback.DrainDamageDirections(_remoteDirections);
             foreach (Vector3 direction in _remoteDirections)
@@ -141,7 +150,7 @@ namespace PlayableVehicles
             }
         }
 
-        private Unit NewDealer(GroundVehicle vehicle)
+        private Unit NewDealer(Unit vehicle)
         {
             Dictionary<PersistentID, float> credit = GameAccess.UnitDamageCredit != null ? GameAccess.UnitDamageCredit(vehicle) : null;
             if (credit == null) return null;
@@ -161,7 +170,7 @@ namespace PlayableVehicles
             return bestGain > 0f && UnitRegistry.TryGetUnit(new PersistentID?(best), out Unit unit) ? unit : null;
         }
 
-        private void SnapshotCredit(GroundVehicle vehicle)
+        private void SnapshotCredit(Unit vehicle)
         {
             Dictionary<PersistentID, float> credit = GameAccess.UnitDamageCredit != null ? GameAccess.UnitDamageCredit(vehicle) : null;
             _credit.Clear();

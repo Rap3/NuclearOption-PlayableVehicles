@@ -21,7 +21,7 @@ namespace PlayableVehicles
         private static readonly Dictionary<PersistentUnit, Entry> _entries = new Dictionary<PersistentUnit, Entry>();
         private static readonly List<PersistentUnit> _due = new List<PersistentUnit>();
 
-        public static void Begin(GroundVehicle vehicle, Player driver)
+        public static void Begin(Unit vehicle, Player driver)
         {
             if (vehicle == null || driver == null) return;
             if (!UnitRegistry.TryGetPersistentUnit(vehicle.persistentID, out PersistentUnit unit)) return;
@@ -39,7 +39,7 @@ namespace PlayableVehicles
             Broadcast(entry, true);
         }
 
-        public static void End(GroundVehicle vehicle)
+        public static void End(Unit vehicle)
         {
             if ((object)vehicle == null) return;
             if (UnitRegistry.TryGetPersistentUnit(vehicle.persistentID, out PersistentUnit unit) && _entries.TryGetValue(unit, out Entry entry))
@@ -49,7 +49,7 @@ namespace PlayableVehicles
             }
         }
 
-        public static bool TryGetActiveDriver(GroundVehicle vehicle, out Player driver)
+        public static bool TryGetActiveDriver(Unit vehicle, out Player driver)
         {
             driver = null;
             if (vehicle == null || _entries.Count == 0) return false;
@@ -126,8 +126,7 @@ namespace PlayableVehicles
         {
             if (NetBridge.IsServer) return;
             if (!UnitRegistry.TryGetUnit(new PersistentID?(new PersistentID { Id = message.VehicleId }), out Unit unit)) return;
-            GroundVehicle vehicle = unit as GroundVehicle;
-            if (vehicle == null) return;
+            Unit vehicle = unit;
 
             if (message.PlayerNetId == 0)
             {
@@ -152,7 +151,7 @@ namespace PlayableVehicles
             _entries.Remove(unit);
         }
 
-        private static string DriverLabel(Player driver, GroundVehicle vehicle, string fallbackType)
+        private static string DriverLabel(Player driver, Unit vehicle, string fallbackType)
         {
             string type = vehicle.definition != null && !string.IsNullOrEmpty(vehicle.definition.unitName) ? vehicle.definition.unitName : fallbackType;
             return DisplayName(driver) + " [" + type + "]";

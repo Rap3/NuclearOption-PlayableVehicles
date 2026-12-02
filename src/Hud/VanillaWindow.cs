@@ -48,6 +48,8 @@ namespace PlayableVehicles
         private ScrollRect _scroll;
         private GameObject _rowPrefab;
         private HoverText _hover;
+        private readonly System.Collections.Generic.List<Row> _rows = new System.Collections.Generic.List<Row>();
+        private int _gamepadRow = -1;
 
         public Button Confirm { get; private set; }
         public Button Cancel { get; private set; }
@@ -127,9 +129,77 @@ namespace PlayableVehicles
         public void Show()
         {
             if (_root == null || _root.activeSelf) return;
+            _gamepadRow = -1;
             _root.SetActive(true);
             if (_scroll != null) _scroll.verticalNormalizedPosition = 1f;
             CursorManager.SetFlag(CursorFlags.SelectionMenu, true);
+        }
+
+        public static void TickAll()
+        {
+            for (int i = _windows.Count - 1; i >= 0; i--)
+            {
+                if (!_windows[i].Alive) { _windows.RemoveAt(i); continue; }
+                if (_windows[i].IsOpen)
+                {
+                    _windows[i].TickGamepad();
+                    return;
+                }
+            }
+        }
+
+        private void TickGamepad()
+        {
+            if (MenuGamepad.Back)
+            {
+                if (Cancel != null && Cancel.interactable) Cancel.onClick?.Invoke();
+                else Hide();
+                return;
+            }
+            if (MenuGamepad.Confirm)
+            {
+                if (Confirm != null && Confirm.interactable) Confirm.onClick?.Invoke();
+                return;
+            }
+            Vector2Int step = MenuGamepad.Step();
+            if (step.y == 0 || _rows.Count == 0) return;
+
+            for (int i = _rows.Count - 1; i >= 0; i--)
+            {
+                if (_rows[i].Root == null) _rows.RemoveAt(i);
+            }
+            if (_rows.Count == 0) return;
+
+            int dir = -step.y;
+            int idx = _gamepadRow;
+            for (int attempt = 0; attempt < _rows.Count; attempt++)
+            {
+                idx = ((idx < 0 ? (dir > 0 ? 0 : _rows.Count - 1) : idx + dir) % _rows.Count + _rows.Count) % _rows.Count;
+                Row row = _rows[idx];
+                if (row.Root.activeInHierarchy && row.Button != null && row.Button.interactable)
+                {
+                    _gamepadRow = idx;
+                    row.Button.onClick?.Invoke();
+                    ScrollToRow(idx);
+                    return;
+                }
+            }
+        }
+
+        private void ScrollToRow(int rowIndex)
+        {
+            if (_scroll == null) return;
+            int activeTotal = 0;
+            int activePos = 0;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                if (_rows[i].Root != null && _rows[i].Root.activeInHierarchy)
+                {
+                    if (i == rowIndex) activePos = activeTotal;
+                    activeTotal++;
+                }
+            }
+            if (activeTotal > 1) _scroll.verticalNormalizedPosition = 1f - (float)activePos / (activeTotal - 1);
         }
 
         public void Hide()
@@ -217,6 +287,7 @@ namespace PlayableVehicles
 
             row.Button.onClick = new Button.ButtonClickedEvent();
             if (onClick != null) row.Button.onClick.AddListener(onClick);
+            _rows.Add(row);
             return row;
         }
 

@@ -60,8 +60,10 @@ namespace PlayableVehicles
 
         public override void Refresh(HudContext context)
         {
-            Turret turret = context.Turrets.PrimaryTurret;
-            float hullYaw = context.Vehicle.transform.eulerAngles.y;
+            Turret turret = context.Ship != null
+                ? (ShipSession.Weapons != null ? ShipSession.Weapons.SightTurret : null)
+                : context.Turrets != null ? context.Turrets.PrimaryTurret : null;
+            float hullYaw = context.Unit.transform.eulerAngles.y;
             float turretYaw = turret != null ? turret.transform.eulerAngles.y : hullYaw;
 
             int turretHeading = Heading(turretYaw);
@@ -84,7 +86,7 @@ namespace PlayableVehicles
             _tape.uvRect = new Rect((turretYaw + 135f) / 360f, 0f, TapeSpan / 360f, 1f);
 
             float offset = Mathf.DeltaAngle(turretYaw, hullYaw) / TapeSpan;
-            bool onTape = Mathf.Abs(offset) <= 0.5f;
+            bool onTape = turret != null && Mathf.Abs(offset) <= 0.5f;
             if (_hullMark.gameObject.activeSelf != onTape) _hullMark.gameObject.SetActive(onTape);
             if (onTape) _hullMark.rectTransform.anchoredPosition = new Vector2(offset * _tapeRect.sizeDelta.x, -10f);
         }

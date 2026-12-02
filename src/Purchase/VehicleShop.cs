@@ -69,10 +69,24 @@ namespace PlayableVehicles
             return catalog != null ? catalog.IndexOf(definition) : -1;
         }
 
+        public static AmmoValue SafeAmmoValue(Unit unit)
+        {
+            if (unit == null) return default;
+            try
+            {
+                return unit.GetAmmoValue();
+            }
+            catch
+            {
+                return default;
+            }
+        }
+
         public static float Price(VehicleDefinition definition)
         {
+            if (definition == null) return 0f;
             Unit unit = definition.unitPrefab != null ? definition.unitPrefab.GetComponent<Unit>() : null;
-            return definition.value + (unit != null ? unit.GetAmmoValue().Total : 0f);
+            return definition.value + SafeAmmoValue(unit).Total;
         }
 
         public static CooldownGroup Group(VehicleDefinition definition)
@@ -120,6 +134,7 @@ namespace PlayableVehicles
             if (player == null || player.HQ == null) return Result.NoFaction;
             if (player.HQ.preventDonation && (point == null || point.Kind == PurchasePoint.PointKind.Depot)) return Result.DonationsDisabled;
             if (!IsOwn(point, player.HQ)) return Result.DepotUnavailable;
+            if (point.IsFob && GetArsenal(definition).Strategic) return Result.Unavailable;
             Result restriction = Restriction(player, definition);
             if (restriction != Result.Purchased) return restriction;
             if (player.Allocation < Price(definition)) return Result.InsufficientFunds;
@@ -220,7 +235,7 @@ namespace PlayableVehicles
         {
             VehicleDefinition definition = vehicle != null ? vehicle.definition as VehicleDefinition : null;
             if (definition == null) return 0f;
-            float fullAmmo = vehicle.weaponStations != null && vehicle.weaponStations.Count > 0 ? vehicle.GetAmmoValue().Total : 0f;
+            float fullAmmo = vehicle.weaponStations != null && vehicle.weaponStations.Count > 0 ? SafeAmmoValue(vehicle).Total : 0f;
             float ammoPart = fullAmmo > 0f ? fullAmmo / (Mathf.Max(0f, definition.value) + fullAmmo) : 0f;
             return Price(definition) * ((1f - ammoPart) * HullHealth(vehicle) + ammoPart * AmmoShare(vehicle));
         }
@@ -234,7 +249,7 @@ namespace PlayableVehicles
         public static float AmmoShare(GroundVehicle vehicle)
         {
             if (vehicle == null || vehicle.weaponStations == null || vehicle.weaponStations.Count == 0) return 1f;
-            AmmoValue ammo = vehicle.GetAmmoValue();
+            AmmoValue ammo = SafeAmmoValue(vehicle);
             return ammo.Total > 0f ? Mathf.Clamp01(ammo.Current / ammo.Total) : 1f;
         }
 

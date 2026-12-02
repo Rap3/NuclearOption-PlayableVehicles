@@ -57,13 +57,14 @@ namespace PlayableVehicles
             if (speed <= 0f || gravity <= 0f) return solution;
 
             float maxRange = info.targetRequirements.maxRange;
+            if (maxRange > 0f && range > maxRange) return solution;
             float ratio = maxRange > 0f ? range / maxRange : 0f;
             float drag = DragCoef(turret);
             float effective = ratio > 0.2f ? Mathf.Lerp(range * (1f + 0.5f * drag), range * (1f + 1.5f * drag), ratio) : range;
 
             float v2 = speed * speed;
             float discriminant = v2 * v2 - gravity * (gravity * effective * effective + 2f * toTarget.y * v2);
-            if (discriminant < 0f) return solution;
+            if (discriminant < 0f) discriminant = 0f;
 
             float root = Mathf.Sqrt(discriminant);
             float tan = (mode == FireMode.High ? v2 + root : v2 - root) / (gravity * effective);

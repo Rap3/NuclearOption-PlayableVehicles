@@ -83,42 +83,44 @@ namespace PlayableVehicles
             if (paused || Time.time < _nextCheck) return;
             _nextCheck = Time.time + CheckInterval;
 
-            GroundVehicle vehicle = context.Vehicle;
-            DropFinished(vehicle);
-            FindNew(vehicle);
+            Unit unit = context.Unit;
+            DropFinished(unit);
+            FindNew(unit);
             UpdateAlarms();
         }
 
-        private void DropFinished(GroundVehicle vehicle)
+        private void DropFinished(Unit unit)
         {
+            if (unit == null) return;
             for (int i = _threats.Count - 1; i >= 0; i--)
             {
                 Missile missile = _threats[i].Missile;
-                if (missile != null && !missile.disabled && missile.targetID == vehicle.persistentID) continue;
+                if (missile != null && !missile.disabled && missile.targetID == unit.persistentID) continue;
                 Remove(_threats[i]);
                 _threats.RemoveAt(i);
             }
-            _unknown.RemoveAll(m => m == null || m.disabled || m.targetID != vehicle.persistentID);
+            _unknown.RemoveAll(m => m == null || m.disabled || m.targetID != unit.persistentID);
         }
 
-        private void FindNew(GroundVehicle vehicle)
+        private void FindNew(Unit unit)
         {
+            if (unit == null) return;
             List<Unit> units = UnitRegistry.allUnits;
             for (int i = 0; i < units.Count; i++)
             {
-                if (!(units[i] is Missile missile) || missile.disabled || missile.targetID != vehicle.persistentID) continue;
+                if (!(units[i] is Missile missile) || missile.disabled || missile.targetID != unit.persistentID) continue;
                 if (IsTracked(missile) || _unknown.Contains(missile)) continue;
                 MissileSeeker seeker = GameAccess.MissileSeeker != null ? GameAccess.MissileSeeker(missile) : null;
                 if (seeker != null && !seeker.triggerMissileWarning) continue;
                 _unknown.Add(missile);
             }
 
-            FactionHQ hq = vehicle.NetworkHQ;
+            FactionHQ hq = unit.NetworkHQ;
             for (int i = _unknown.Count - 1; i >= 0; i--)
             {
                 Missile missile = _unknown[i];
-                bool seen = FastMath.InRange(missile.transform.position, vehicle.transform.position, DetectionRange)
-                    && missile.LineOfSight(vehicle.transform.position, 1000f);
+                bool seen = FastMath.InRange(missile.transform.position, unit.transform.position, DetectionRange)
+                    && missile.LineOfSight(unit.transform.position, 1000f);
                 bool announced = missile.seekerMode < Missile.SeekerMode.passive
                     && hq != null && (hq.GetTrackingData(missile.persistentID) != null || missile.NetworkHQ == hq);
                 if (!seen && !announced) continue;
@@ -216,7 +218,9 @@ namespace PlayableVehicles
         public override void Refresh(HudContext context)
         {
             Camera camera = context.Camera;
-            Vector3 vehiclePosition = context.Vehicle.transform.position;
+            Unit unit = context.Unit;
+            if (camera == null || unit == null) return;
+            Vector3 vehiclePosition = unit.transform.position;
             float y = 0f;
             foreach (Threat threat in _threats)
             {

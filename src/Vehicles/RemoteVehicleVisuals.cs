@@ -26,6 +26,7 @@ namespace PlayableVehicles
         private float _speed;
         private float _yawRate;
         private float _accel;
+        private bool _stowedWhileMoving;
         private float _pivotZ;
 
         public WheeledSpec Wheeled => _wheeled;
@@ -106,6 +107,21 @@ namespace PlayableVehicles
             bool turning = _tank != null && Mathf.Abs(_yawRate) > LoadYawRate;
             float demand = Mathf.Max(Mathf.Abs(throttle), turning ? 0.6f : 0f);
             _engine.Update(throttle, turning && Mathf.Abs(_speed) < 0.5f, demand, _speed);
+
+            if (NetBridge.IsClientOnly)
+            {
+                bool moving = !_vehicle.NetworknetworkStationary && Mathf.Abs(_speed) > 0.3f;
+                if (VehicleGeometry.IsTrailer(_vehicle)) TrailerLegs.SetHidden(_vehicle, moving || !_vehicle.NetworknetworkStationary);
+                if (moving && !_stowedWhileMoving && DeployParts.NeedsStow(_vehicle))
+                {
+                    _stowedWhileMoving = true;
+                    _vehicle.OnStationaryChanged(false);
+                }
+                else if (_vehicle.NetworknetworkStationary)
+                {
+                    _stowedWhileMoving = false;
+                }
+            }
         }
 
         private void LateUpdate()

@@ -10,7 +10,7 @@ namespace PlayableVehicles
     {
         public const string Guid = "PlayableVehicles";
         public const string Name = "Nuclear Option Playable Ground Vehicles";
-        public const string Version = "1.1.2";
+        public const string Version = "1.2.3";
 
         private Harmony _harmony;
         private bool _ready;
@@ -71,23 +71,30 @@ namespace PlayableVehicles
                 new GuardedTick("WeaponIcons.Tick", WeaponIcons.Tick),
                 new GuardedTick("NetBridge.Tick", NetBridge.Tick),
                 new GuardedTick("RemoteDrivers.Tick", RemoteDrivers.Tick),
+                new GuardedTick("ShipRemoteDriver.Tick", ShipRemoteDriver.Tick),
                 new GuardedTick("TurretSync.ServerTick", TurretSync.ServerTick),
+                new GuardedTick("ShipTurretSync.ServerTick", ShipTurretSync.ServerTick),
                 new GuardedTick("ClientLink.Tick", ClientLink.Tick),
+                new GuardedTick("ShipClientLink.Tick", ShipClientLink.Tick),
                 new GuardedTick("PurchaseClient.Tick", PurchaseClient.Tick),
                 new GuardedTick("KillCredit.Tick", KillCredit.Tick),
                 new GuardedTick("VehicleSession.Tick", VehicleSession.Tick),
+                    new GuardedTick("ShipSession.Tick", ShipSession.Tick),
                 new GuardedTick("PurchasePanel.Tick", PurchasePanel.Tick),
+                new GuardedTick("ShipPurchasePanel.Tick", ShipPurchasePanel.Tick),
                 new GuardedTick("FireControlPanel.Tick", FireControlPanel.Tick),
+                new GuardedTick("ShipFireControlPanel.Tick", ShipFireControlPanel.Tick),
                 new GuardedTick("SpawnScreen.Tick", SpawnScreen.Tick),
                 new GuardedTick("VehicleSelectionMenu.Tick", VehicleSelectionMenu.Tick),
                 new GuardedTick("VehicleThumbnails.Tick", VehicleThumbnails.Tick),
                 new GuardedTick("DepotMarkers.Prune", DepotMarkers.Prune),
                 new GuardedTick("ControlRegistry.Tick", ControlRegistry.Tick),
                 new GuardedTick("ArtilleryAi.Tick", ArtilleryAi.Tick),
+                new GuardedTick("ShipSupplyRepair.Tick", ShipSupplyRepair.Tick),
                 new GuardedTick("RadarLinkWatchdog.Tick", RadarLinkWatchdog.Tick),
                 new GuardedTick("Hotkeys", HandleHotkeys),
             };
-            _fixedTick = new GuardedTick("TurretSync.ClientFixedTick", TurretSync.ClientFixedTick);
+            _fixedTick = new GuardedTick("ClientFixedTick", ClientFixedTick);
             _lateTick = new GuardedTick("VehicleSession.LateTick", VehicleSession.LateTick);
             _ready = true;
         }
@@ -134,13 +141,18 @@ namespace PlayableVehicles
             if (InputGate.PauseMenuOpen) return;
             if (!GameManager.gameState.IsSingleOrMultiplayer()) return;
 
-            if (InputGate.KeyDown(ModConfig.ToggleKey.Value))
+            VanillaWindow.TickAll();
+
+            bool toggleGamepad = !VehicleSelectionMenu.IsOpen && !VanillaWindow.AnyOpen && !InputGate.TextInputActive
+                && InputGate.ActionLongPressed(GameActions.TurretControl);
+            if (InputGate.KeyDown(ModConfig.ToggleKey.Value) || toggleGamepad)
             {
                 VehicleSession.Toggle();
             }
             if (InputGate.KeyDown(ModConfig.FireControlKey.Value))
             {
-                FireControlPanel.Toggle();
+                if (ShipSession.IsActive) ShipFireControlPanel.Toggle();
+                else FireControlPanel.Toggle();
             }
             if (InputGate.KeyDown(ModConfig.ProjectileCamKey.Value))
             {
@@ -162,6 +174,12 @@ namespace PlayableVehicles
         private void FixedUpdate()
         {
             if (_ready) _fixedTick.Run();
+        }
+
+        private static void ClientFixedTick()
+        {
+            TurretSync.ClientFixedTick();
+            ShipTurretSync.ClientFixedTick();
         }
 
         private void LateUpdate()
@@ -188,6 +206,14 @@ namespace PlayableVehicles
                 catch (Exception e)
                 {
                     ModLog.Error("RemoteDrivers.EndAll failed: " + e);
+                }
+                try
+                {
+                    ShipRemoteDriver.EndAll();
+                }
+                catch (Exception e)
+                {
+                    ModLog.Error("ShipRemoteDriver.EndAll failed: " + e);
                 }
             }
             _harmony?.UnpatchSelf();

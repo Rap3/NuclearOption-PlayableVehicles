@@ -6,22 +6,42 @@ namespace PlayableVehicles
     internal static class AirbaseSpots
     {
         private const float MinRadius = 35f;
-        private const float MaxRadius = 260f;
+        private const float MaxRadius = 300f;
         private const float RingStep = 15f;
         private const float PointSpacing = 18f;
         private const float MaxSlope = 15f;
         private const float RunwayClearance = 60f;
         private const float TaxiClearance = 25f;
+        private const float TightRunwayClearance = 30f;
+        private const float TightTaxiClearance = 10f;
         private const float BodyMargin = 2f;
-        private const float ProbeHeight = 60f;
+        private const float ProbeHeight = 120f;
+        private const float MinAboveSea = 0.5f;
 
         private static readonly Collider[] _overlap = new Collider[16];
+        private static readonly int GroundMask = BuildGroundMask();
+
+        private static int BuildGroundMask()
+        {
+            int water = LayerMask.NameToLayer("Water");
+            return water >= 0 ? Physics.DefaultRaycastLayers & ~(1 << water) : Physics.DefaultRaycastLayers;
+        }
 
         public static bool TryFind(Airbase airbase, Transform anchor, VehicleDefinition definition, out Vector3 position, out Quaternion rotation)
         {
             position = Vector3.zero;
             rotation = Quaternion.identity;
             if (airbase == null || anchor == null || definition == null) return false;
+
+            if (TryFindPass(airbase, anchor, definition, RunwayClearance, TaxiClearance, out position, out rotation)) return true;
+            return TryFindPass(airbase, anchor, definition, TightRunwayClearance, TightTaxiClearance, out position, out rotation);
+        }
+
+        private static bool TryFindPass(Airbase airbase, Transform anchor, VehicleDefinition definition,
+            float runwayClearance, float taxiClearance, out Vector3 position, out Quaternion rotation)
+        {
+            position = Vector3.zero;
+            rotation = Quaternion.identity;
 
             Vector3 center = anchor.position;
             Vector3 away = airbase.center != null ? Vector3.ProjectOnPlane(center - airbase.center.position, Vector3.up) : Vector3.zero;
@@ -37,7 +57,7 @@ namespace PlayableVehicles
                     float angle = start + k * 2f * Mathf.PI / count;
                     Vector3 flat = center + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * radius;
                     if (!Ground(flat, out RaycastHit ground) || ground.normal.y < cos) continue;
-                    if (NearRunway(airbase, ground.point) || NearTaxiway(airbase, ground.point)) continue;
+                    if (NearRunway(airbase, ground.point, runwayClearance) || NearTaxiway(airbase, ground.point, taxiClearance)) continue;
 
                     Vector3 forward = Vector3.ProjectOnPlane(ground.point - center, Vector3.up);
                     if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
@@ -55,11 +75,12 @@ namespace PlayableVehicles
         private static bool Ground(Vector3 flat, out RaycastHit ground)
         {
             Vector3 from = flat + Vector3.up * ProbeHeight;
-            if (!Physics.Raycast(from, Vector3.down, out ground, ProbeHeight * 2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return false;
+            if (!Physics.Raycast(from, Vector3.down, out ground, ProbeHeight * 2f, GroundMask, QueryTriggerInteraction.Ignore)) return false;
+            if (ground.point.y <= Datum.LocalSeaY + MinAboveSea) return false;
             return ground.collider.attachedRigidbody == null && ground.collider.GetComponentInParent<Unit>() == null;
         }
 
-        private static bool NearRunway(Airbase airbase, Vector3 point)
+        private static bool NearRunway(Airbase airbase, Vector3 point, float clearance)
         {
             if (airbase.runways == null) return false;
             foreach (Airbase.Runway runway in airbase.runways)
@@ -70,18 +91,18 @@ namespace PlayableVehicles
                 Vector3 ap = Vector3.ProjectOnPlane(point - a, Vector3.up);
                 float t = ab.sqrMagnitude > 0.01f ? Mathf.Clamp01(Vector3.Dot(ap, ab) / ab.sqrMagnitude) : 0f;
                 float distance = (ap - ab * t).magnitude;
-                if (distance < runway.GetWidth() * 0.5f + RunwayClearance) return true;
+                if (distance < runway.GetWidth() * 0.5f + clearance) return true;
             }
             return false;
         }
 
-        private static bool NearTaxiway(Airbase airbase, Vector3 point)
+        private static bool NearTaxiway(Airbase airbase, Vector3 point, float clearance)
         {
             RoadNetwork taxi = GameAccess.AirbaseTaxiNetwork != null ? GameAccess.AirbaseTaxiNetwork(airbase) : null;
             if (taxi == null || !taxi.Exists()) return false;
             if (!taxi.TryGetNearestPoint(point.ToGlobalPosition(), out GlobalPosition nearest, out _)) return false;
             Vector3 offset = Vector3.ProjectOnPlane(nearest.ToLocalPosition() - point, Vector3.up);
-            return offset.sqrMagnitude < TaxiClearance * TaxiClearance;
+            return offset.sqrMagnitude < clearance * clearance;
         }
 
         private static bool Occupied(RaycastHit ground, Quaternion rotation, VehicleDefinition definition)

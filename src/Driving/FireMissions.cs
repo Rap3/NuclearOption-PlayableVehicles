@@ -25,12 +25,63 @@ namespace PlayableVehicles
                     if (ArtillerySolver.IsArtillery(turret)) return FireMissionKind.Artillery;
                 }
             }
+            if (HasGuidedProjectile(station)) return FireMissionKind.Artillery;
 
             MissileSeeker seeker = Seeker(Launcher(station));
             if (seeker is BallisticMissileGuidance) return FireMissionKind.Ballistic;
             if (seeker is SARHSeeker || seeker is IRSeeker || seeker is ARHSeeker) return FireMissionKind.AirDefense;
             if (seeker != null) return FireMissionKind.Ballistic;
             return FireMissionKind.None;
+        }
+
+        public static FireMissionKind KindOfForShip(WeaponStation station)
+        {
+            FireMissionKind kind = KindOf(station);
+            if (kind != FireMissionKind.None) return kind;
+            return IsShipMainGun(station) ? FireMissionKind.Artillery : FireMissionKind.None;
+        }
+
+        public static bool IsShipMainGun(WeaponStation station)
+        {
+            if (station == null || station.WeaponInfo == null) return false;
+            WeaponInfo info = station.WeaponInfo;
+            if (!info.gun || info.energy || station.Turrets == null || station.Turrets.Count == 0) return false;
+            float mm = ParseCaliberMm(info.weaponName);
+            if (mm <= 0f) mm = ParseCaliberMm(info.shortName);
+            if (mm > 0f) return mm >= 90f;
+            return info.targetRequirements.maxRange >= 6000f && info.massPerRound >= 8f;
+        }
+
+        private static float ParseCaliberMm(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            for (int i = 0; i < text.Length - 1; i++)
+            {
+                if ((text[i] == 'm' || text[i] == 'M') && (text[i + 1] == 'm' || text[i + 1] == 'M'))
+                {
+                    int end = i - 1;
+                    while (end >= 0 && text[end] == ' ') end--;
+                    if (end < 0 || !char.IsDigit(text[end])) continue;
+                    int start = end;
+                    while (start > 0 && (char.IsDigit(text[start - 1]) || text[start - 1] == '.')) start--;
+                    if (float.TryParse(text.Substring(start, end - start + 1), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out float val))
+                    {
+                        return val;
+                    }
+                }
+            }
+            return 0f;
+        }
+
+        public static bool HasGuidedProjectile(WeaponStation station)
+        {
+            if (station == null || station.Weapons == null || GameAccess.GunGuidedProjectile == null) return false;
+            for (int i = 0; i < station.Weapons.Count; i++)
+            {
+                if (station.Weapons[i] is Gun gun && gun != null && GameAccess.GunGuidedProjectile(gun) != null) return true;
+            }
+            return false;
         }
 
         public static MissileLauncher Launcher(WeaponStation station)
@@ -62,7 +113,7 @@ namespace PlayableVehicles
             return seeker != null && seeker.GetType().Name == "AryxABMSeeker";
         }
 
-        public static bool HasRadar(GroundVehicle vehicle)
+        public static bool HasRadar(Unit vehicle)
         {
             if (vehicle == null) return false;
             if (vehicle.radar != null || !vehicle.IsServer) return true;
@@ -74,7 +125,7 @@ namespace PlayableVehicles
             return false;
         }
 
-        public static ArtillerySolver.Solution Check(FireMissionKind kind, GroundVehicle vehicle, WeaponStation station, Unit target)
+        public static ArtillerySolver.Solution Check(FireMissionKind kind, Unit vehicle, WeaponStation station, Unit target)
         {
             var solution = new ArtillerySolver.Solution { Status = ArtillerySolver.Status.OutOfRange };
             WeaponInfo info = station != null ? station.WeaponInfo : null;
@@ -86,7 +137,7 @@ namespace PlayableVehicles
             Vector3 toTarget = point - origin;
             solution.Direction = toTarget;
 
-            if (kind == FireMissionKind.Ballistic)
+            if (kind == FireMissionKind.Ballistic || kind == FireMissionKind.Artillery)
             {
                 solution.Range = new Vector3(toTarget.x, 0f, toTarget.z).magnitude;
                 solution.Status = Within(solution.Range, req);
@@ -122,7 +173,6 @@ namespace PlayableVehicles
         private static ArtillerySolver.Status Within(float range, in TargetRequirements req)
         {
             if (req.maxRange > 0f && range > req.maxRange) return ArtillerySolver.Status.OutOfRange;
-            if (req.minRange > 0f && range < req.minRange) return ArtillerySolver.Status.TooClose;
             return ArtillerySolver.Status.Ready;
         }
     }

@@ -78,8 +78,13 @@ namespace PlayableVehicles
 
         public override void Refresh(HudContext context)
         {
-            GroundVehicle vehicle = context.Vehicle;
-            FactionHQ hq = vehicle.NetworkHQ;
+            Unit unit = context.Unit;
+            if (unit == null)
+            {
+                SetAllVisible(false);
+                return;
+            }
+            FactionHQ hq = unit.NetworkHQ;
             if (hq == null)
             {
                 SetAllVisible(false);
@@ -89,7 +94,7 @@ namespace PlayableVehicles
             if (Time.unscaledTime >= _nextSync)
             {
                 _nextSync = Time.unscaledTime + SyncInterval;
-                Sync(hq, vehicle);
+                Sync(hq, unit);
                 UpdateScaleRatio();
             }
 
@@ -104,7 +109,7 @@ namespace PlayableVehicles
             }
         }
 
-        private void Sync(FactionHQ hq, GroundVehicle vehicle)
+        private void Sync(FactionHQ hq, Unit vehicle)
         {
             _wanted.Clear();
             foreach (PersistentID id in hq.factionUnits)
@@ -145,7 +150,7 @@ namespace PlayableVehicles
             }
         }
 
-        private void AddWanted(PersistentID id, GroundVehicle vehicle)
+        private void AddWanted(PersistentID id, Unit vehicle)
         {
             if (!UnitRegistry.TryGetUnit(new PersistentID?(id), out Unit unit)) return;
             if (unit == null || unit.disabled || unit == vehicle || unit is Scenery) return;

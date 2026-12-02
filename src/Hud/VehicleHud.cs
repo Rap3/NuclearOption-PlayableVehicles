@@ -9,6 +9,8 @@ namespace PlayableVehicles
     internal sealed class HudContext
     {
         public GroundVehicle Vehicle;
+        public Unit Unit;
+        public Ship Ship;
         public Rigidbody Body;
         public VehicleDriver Driver;
         public VehicleCamera View;
@@ -48,6 +50,7 @@ namespace PlayableVehicles
             Hide();
 
             _context.Vehicle = vehicle;
+            _context.Unit = vehicle;
             _context.Body = vehicle.GetComponent<Rigidbody>();
             _context.Driver = driver;
             _context.View = view;
@@ -150,6 +153,7 @@ namespace PlayableVehicles
             GameUiLinks.Reset();
 
             _context.Vehicle = null;
+            _context.Unit = null;
             _context.Body = null;
             _context.Driver = null;
             _context.View = null;

@@ -21,7 +21,7 @@ namespace PlayableVehicles
             Target = null;
         }
 
-        public void Select(GroundVehicle vehicle, Camera camera)
+        public void Select(Unit vehicle, Camera camera)
         {
             Unit candidate = camera != null ? FindCandidate(vehicle, camera) : null;
             if (candidate == null || candidate == Target) return;
@@ -37,7 +37,7 @@ namespace PlayableVehicles
             ModLog.Notify("Target lock released");
         }
 
-        public void Set(GroundVehicle vehicle, Unit target)
+        public void Set(Unit vehicle, Unit target)
         {
             if (target == null)
             {
@@ -48,7 +48,7 @@ namespace PlayableVehicles
             if (hq != null && IsLockable(target, vehicle, hq) && Allowed(target)) Target = target;
         }
 
-        public void Validate(GroundVehicle vehicle, bool notify)
+        public void Validate(Unit vehicle, bool notify)
         {
             if (Target == null) return;
 
@@ -75,7 +75,7 @@ namespace PlayableVehicles
             return rb != null && unit.speed >= 1f ? rb.velocity : Vector3.zero;
         }
 
-        private Unit FindCandidate(GroundVehicle vehicle, Camera camera)
+        private Unit FindCandidate(Unit vehicle, Camera camera)
         {
             FactionHQ hq = vehicle.NetworkHQ;
             if (hq == null) return null;
@@ -110,7 +110,7 @@ namespace PlayableVehicles
             return best;
         }
 
-        private static float LockDistance(GroundVehicle vehicle)
+        private static float LockDistance(Unit vehicle)
         {
             float distance = MinLockDistance;
             if (vehicle.weaponStations == null) return distance;
@@ -122,7 +122,7 @@ namespace PlayableVehicles
             return distance;
         }
 
-        private void CollectCandidates(GroundVehicle vehicle, FactionHQ hq)
+        private void CollectCandidates(Unit vehicle, FactionHQ hq)
         {
             _candidates.Clear();
             foreach (PersistentID id in hq.trackingDatabase.Keys)
@@ -139,13 +139,13 @@ namespace PlayableVehicles
             return TargetAllowed == null || TargetAllowed(unit);
         }
 
-        public static bool IsKnownForeignTarget(Unit unit, GroundVehicle vehicle)
+        public static bool IsKnownForeignTarget(Unit unit, Unit vehicle)
         {
             FactionHQ hq = vehicle != null ? vehicle.NetworkHQ : null;
             return hq != null && IsLockable(unit, vehicle, hq) && hq.TryGetKnownPosition(unit, out _);
         }
 
-        private static bool IsLockable(Unit unit, GroundVehicle vehicle, FactionHQ hq)
+        private static bool IsLockable(Unit unit, Unit vehicle, FactionHQ hq)
         {
             if (unit == null || unit.disabled || unit == vehicle || unit.NetworkHQ == hq || unit is Scenery) return false;
             if (!hq.IsTargetPositionAccurate(unit, LockAccuracy)) return false;

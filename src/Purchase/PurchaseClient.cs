@@ -15,8 +15,10 @@ namespace PlayableVehicles
         private static bool _pendingDeploy;
         private static bool _late;
         private static readonly Dictionary<VehicleShop.CooldownGroup, float> _cooldownUntil = new Dictionary<VehicleShop.CooldownGroup, float>();
+        private static float _shipCooldownUntil;
         private const float PossessTimeout = 5f;
         private static uint _possessId;
+        private static bool _possessIsShip;
         private static float _possessUntil;
         private static bool _possessLate;
 
@@ -27,6 +29,7 @@ namespace PlayableVehicles
                 ? Mathf.Max(0f, until - Time.unscaledTime)
                 : 0f;
         }
+        public static float ShipCooldownRemaining() => Mathf.Max(0f, _shipCooldownUntil - Time.unscaledTime);
 
         public static void Request(PurchasePoint point, VehicleDefinition definition, bool deploy = false)
         {
@@ -93,6 +96,44 @@ namespace PlayableVehicles
             OnResult(message.Result, definition, message.Wait, message.VehicleId, deploy, late);
         }
 
+        public static void RequestShip(PurchasePoint point, ShipDefinition definition, bool deploy = false)
+        {
+            if (_pending || point == null || !point.IsAirbase || definition == null) return;
+            int index = ShipShop.IndexOf(definition);
+            if (index < 0 || index > ushort.MaxValue) return;
+
+            if (NetBridge.IsServer)
+            {
+                GameManager.GetLocalPlayer(out Player player);
+                VehicleShop.Result result = PurchaseServer.TryPurchaseShip(player, point, definition, out Ship ship, out float wait);
+                OnShipResult(result, definition, wait, ship != null ? ship.persistentID.Id : 0u, deploy, false);
+                return;
+            }
+
+            if (!ClientLink.CanSendRequests())
+            {
+                if (deploy) DeployFailed();
+                return;
+            }
+
+            _pending = true;
+            _pendingSince = Time.unscaledTime;
+            _pendingDeploy = deploy;
+            _late = false;
+            NetBridge.SendToServer(new PvShipPurchaseRequest { AirbaseId = point.Id, ShipIndex = (ushort)index, Deploy = deploy }, Channel.Reliable);
+        }
+
+        public static void OnShipReply(INetworkPlayer _, PvShipPurchaseReply message)
+        {
+            bool late = _late || !_pending;
+            bool deploy = _pendingDeploy;
+            _pending = false;
+            _pendingDeploy = false;
+            _late = false;
+            ShipShop.TryGet(message.ShipIndex, out ShipDefinition definition);
+            OnShipResult(message.Result, definition, message.Wait, message.ShipId, deploy, late);
+        }
+
         public static void Tick()
         {
             if (_pending)
@@ -121,8 +162,33 @@ namespace PlayableVehicles
             _pendingDeploy = false;
             _late = false;
             _cooldownUntil.Clear();
+            _shipCooldownUntil = 0f;
             _possessId = 0;
+            _possessIsShip = false;
             _possessLate = false;
+        }
+
+        private static void OnShipResult(VehicleShop.Result result, ShipDefinition definition, float wait, uint shipId, bool deploy, bool late)
+        {
+            if (result == VehicleShop.Result.Purchased || result == VehicleShop.Result.Cooldown)
+            {
+                _shipCooldownUntil = Time.unscaledTime + wait;
+            }
+            if (result != VehicleShop.Result.Purchased) ModLog.Notify(ShipShop.Describe(result, definition));
+
+            if (!deploy) return;
+            if (result == VehicleShop.Result.Purchased && shipId != 0)
+            {
+                _possessId = shipId;
+                _possessIsShip = true;
+                _possessUntil = Time.unscaledTime + PossessTimeout;
+                _possessLate = late;
+                TryPossess();
+            }
+            else if (!late)
+            {
+                DeployFailed();
+            }
         }
 
         private static void OnResult(VehicleShop.Result result, VehicleDefinition definition, float wait, uint vehicleId, bool deploy, bool late)
@@ -137,6 +203,7 @@ namespace PlayableVehicles
             if (result == VehicleShop.Result.Purchased && vehicleId != 0)
             {
                 _possessId = vehicleId;
+                _possessIsShip = false;
                 _possessUntil = Time.unscaledTime + PossessTimeout;
                 _possessLate = late;
                 TryPossess();
@@ -155,10 +222,20 @@ namespace PlayableVehicles
                 ModLog.Notify("Purchased vehicle is waiting at the depot");
                 return;
             }
-            if (UnitRegistry.TryGetUnit(new PersistentID?(new PersistentID { Id = _possessId }), out Unit unit) && unit is GroundVehicle vehicle && !vehicle.disabled)
+            if (UnitRegistry.TryGetUnit(new PersistentID?(new PersistentID { Id = _possessId }), out Unit unit) && unit != null && !unit.disabled)
             {
-                _possessId = 0;
-                VehicleSession.EnterDeployed(vehicle);
+                if (_possessIsShip && unit is Ship ship)
+                {
+                    _possessId = 0;
+                    _possessIsShip = false;
+                    if (NetBridge.IsClientOnly) ShipClientLink.RequestEnter(ship);
+                    else ShipSession.Enter(ship);
+                }
+                else if (!_possessIsShip && unit is GroundVehicle vehicle)
+                {
+                    _possessId = 0;
+                    VehicleSession.EnterDeployed(vehicle);
+                }
             }
             else if (Time.unscaledTime > _possessUntil)
             {

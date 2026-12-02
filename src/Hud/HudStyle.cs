@@ -162,6 +162,71 @@ namespace PlayableVehicles
             return tex;
         }
 
+        private static Texture2D _hexCorners;
+        private static int _hexCornersSize;
+
+        public static Texture2D CreateHexCornersTexture(int size, float thickness)
+        {
+            if (_hexCorners != null && _hexCornersSize == size) return _hexCorners;
+            if (_hexCorners != null) Object.Destroy(_hexCorners);
+
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var pixels = new Color32[size * size];
+            float center = (size - 1) * 0.5f;
+            float radius = center - thickness * 1.5f;
+            float leg = radius * 0.34f;
+
+            Vector2[] verts = new Vector2[6];
+            for (int i = 0; i < 6; i++)
+            {
+                float a = -Mathf.PI * 0.5f + i * Mathf.PI / 3f;
+                verts[i] = new Vector2(center + Mathf.Cos(a) * radius, center + Mathf.Sin(a) * radius);
+            }
+
+            Vector2[] segA = new Vector2[12];
+            Vector2[] segB = new Vector2[12];
+            for (int i = 0; i < 6; i++)
+            {
+                Vector2 v = verts[i];
+                Vector2 prev = verts[(i + 5) % 6];
+                Vector2 next = verts[(i + 1) % 6];
+                segA[i * 2] = v;
+                segB[i * 2] = v + (prev - v).normalized * leg;
+                segA[i * 2 + 1] = v;
+                segB[i * 2 + 1] = v + (next - v).normalized * leg;
+            }
+
+            float half = thickness * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 p = new Vector2(x, y);
+                    float best = float.MaxValue;
+                    for (int s = 0; s < 12; s++)
+                    {
+                        float d = DistanceToSegment(p, segA[s], segB[s]);
+                        if (d < best) best = d;
+                    }
+                    float alpha = Mathf.Clamp01(1f - Mathf.Max(0f, best - half) / half);
+                    pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+                }
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            _hexCorners = tex;
+            _hexCornersSize = size;
+            return tex;
+        }
+
+        private static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float t = Vector2.Dot(p - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f);
+            t = Mathf.Clamp01(t);
+            return Vector2.Distance(p, a + ab * t);
+        }
+
         private static Texture2D _vignette;
         private static int _vignetteSize;
 
