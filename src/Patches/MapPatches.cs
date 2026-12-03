@@ -54,6 +54,7 @@ namespace PlayableVehicles
 
     [OptionalPatch("map click selects a target instead of moving the camera")]
     [HarmonyPatch(typeof(UnitMapIcon), nameof(UnitMapIcon.ClickIcon))]
+    [HarmonyPriority(Priority.High)]
     internal static class UnitMapIcon_ClickIcon_Patch
     {
         private static readonly ErrorThrottle Errors = new ErrorThrottle("UnitMapIcon.ClickIcon patch");
@@ -70,7 +71,7 @@ namespace PlayableVehicles
             {
                 Errors.Report(e);
             }
-            if (!VehicleSession.IsActive && !ShipSession.IsActive) return true;
+            if (!VehicleSession.IsActive && !ShipSession.IsActive && !BuildingSession.IsActive) return true;
             try
             {
                 Select(__instance);
@@ -107,7 +108,7 @@ namespace PlayableVehicles
     {
         private static bool Prefix()
         {
-            return !VehicleSession.IsActive && !ShipSession.IsActive;
+            return !VehicleSession.IsActive && !ShipSession.IsActive && !BuildingSession.IsActive;
         }
     }
 
@@ -121,7 +122,7 @@ namespace PlayableVehicles
         {
             try
             {
-                if ((!VehicleSession.IsActive && !ShipSession.IsActive) || !DynamicMap.mapMaximized) return;
+                if ((!VehicleSession.IsActive && !ShipSession.IsActive && !BuildingSession.IsActive) || !DynamicMap.mapMaximized) return;
                 __instance.HideAirbases();
                 { GameplayUI single = SceneSingleton<GameplayUI>.i; if (single != null) single.HideSelectAirbase(); }
             }

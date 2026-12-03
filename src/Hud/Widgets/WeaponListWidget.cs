@@ -100,7 +100,7 @@ namespace PlayableVehicles
             rect.anchorMin = rect.anchorMax = new Vector2(1f, 0f);
             rect.pivot = new Vector2(1f, 0f);
             rect.anchoredPosition = new Vector2(-Margin, y);
-            row.Group = rect.gameObject.AddComponent<CanvasGroup>();
+            row.Group = rect.gameObject.GetComponent<CanvasGroup>() ?? rect.gameObject.AddComponent<CanvasGroup>();
             row.Group.interactable = false;
             row.Group.blocksRaycasts = false;
             y += height + Spacing;
@@ -207,8 +207,10 @@ namespace PlayableVehicles
         {
             WeaponStation selected = context.Ship != null
                 ? (ShipSession.Weapons != null ? ShipSession.Weapons.CurrentStation : null)
-                : context.Turrets != null ? context.Turrets.SelectedStation : null;
-            bool remote = VehicleSession.IsClientDriver || ShipSession.IsClientDriver;
+                : context.Unit is Building building
+                    ? (BuildingSession.Weapons != null ? BuildingSession.Weapons.CurrentStation(building) : null)
+                    : context.Turrets != null ? context.Turrets.SelectedStation : null;
+            bool remote = VehicleSession.IsClientDriver || ShipSession.IsClientDriver || BuildingSession.IsClientDriver;
             foreach (Row row in _rows)
             {
                 WeaponStation station = row.Station;

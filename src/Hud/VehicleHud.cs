@@ -18,7 +18,7 @@ namespace PlayableVehicles
         public float ScaleFactor = 1f;
         public float SpeedBoxRight = float.NaN;
 
-        public TurretController Turrets => Driver.Turrets;
+        public TurretController Turrets => Driver != null ? Driver.Turrets : null;
     }
 
     internal abstract class HudWidget

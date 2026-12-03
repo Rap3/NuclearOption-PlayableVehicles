@@ -9,7 +9,7 @@ namespace PlayableVehicles
     {
         public static bool IsActive { get; private set; }
         public static bool IsClientDriver => IsActive && _mode == VehicleDriver.DriveMode.ClientDriver;
-        public static bool AircraftHandsOff => IsActive || VehicleSelectionMenu.IsOpen || ShipSession.IsActive;
+        public static bool AircraftHandsOff => IsActive || VehicleSelectionMenu.IsOpen || ShipSession.IsActive || BuildingSession.IsActive;
         private static VehicleDriver.DriveMode _mode;
         public static GroundVehicle Vehicle { get; private set; }
         public static VehicleDriver Driver { get; private set; }
@@ -161,6 +161,11 @@ namespace PlayableVehicles
 
         public static void Toggle()
         {
+            if (BuildingSession.IsActive)
+            {
+                BuildingSession.Exit("F7");
+                return;
+            }
             if (ShipSession.IsActive)
             {
                 ShipSession.Exit("F7");
@@ -177,6 +182,7 @@ namespace PlayableVehicles
                 if (VehicleSelectionMenu.Available) VehicleSelectionMenu.Open(point);
                 else PurchasePanel.Open(point);
             }
+            else if (BuildingSession.FindSelectedBuilding() != null) BuildingSession.TryEnterSelected();
             else TryEnterSelected();
         }
 

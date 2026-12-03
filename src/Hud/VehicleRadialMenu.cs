@@ -108,7 +108,9 @@ namespace PlayableVehicles
         {
             Unit activeUnit = VehicleSession.IsActive && VehicleSession.Vehicle != null && VehicleSession.Driver != null
                 ? (Unit)VehicleSession.Vehicle
-                : (ShipSession.IsActive && ShipSession.Ship != null ? (Unit)ShipSession.Ship : null);
+                : ShipSession.IsActive && ShipSession.Ship != null
+                    ? (Unit)ShipSession.Ship
+                    : (BuildingSession.IsActive && BuildingSession.Building != null ? (Unit)BuildingSession.Building : null);
             if (activeUnit == null)
             {
                 Release();
@@ -347,6 +349,11 @@ namespace PlayableVehicles
                 BuildShipMain(menu, ship);
                 BuildShipWeapons(menu, ship);
             }
+            else if (unit is Building building)
+            {
+                BuildBuildingMain(menu, building);
+                BuildBuildingWeapons(menu, building);
+            }
             _degreesMain = Layout(_main, _mainContainer);
             _degreesWeapons = Layout(_weapons, _weaponsContainer);
         }
@@ -485,6 +492,41 @@ namespace PlayableVehicles
                 if (FireMissions.KindOf(station) != FireMissionKind.None) return true;
             }
             return false;
+        }
+
+        private static void BuildBuildingMain(RadialMenuMain menu, Building building)
+        {
+            RadialMenuAction[] templates = GameAccess.RadialMenuMainActions(menu);
+            AddMain(templates, RadialMenuAction.ActionType.Eject, () => "Leave emplacement", VehicleSession.Toggle);
+            AddMain(templates, RadialMenuAction.ActionType.Gear, () =>
+            {
+                BuildingWeapons w = BuildingSession.Weapons;
+                return w != null ? "Turrets: " + w.TurretMode : "Turrets";
+            }, () => BuildingSession.Weapons?.CycleTurretMode());
+            AddMain(templates, RadialMenuAction.ActionType.Nightvis, () => "Night vision", NightVision.Toggle);
+        }
+
+        private static void BuildBuildingWeapons(RadialMenuMain menu, Building building)
+        {
+            RadialMenuAction prefab = GameAccess.RadialMenuWeaponAction(menu);
+            if (prefab == null || building.weaponStations == null) return;
+            for (int i = 0; i < building.weaponStations.Count; i++)
+            {
+                WeaponStation station = building.weaponStations[i];
+                if (station == null || station.WeaponInfo == null) continue;
+                int index = i;
+                WeaponInfo info = station.WeaponInfo;
+                RadialMenuAction action = UnityEngine.Object.Instantiate(prefab);
+                _created.Add(action);
+                action.SetWeapon(info, i);
+                GameAccess.RadialMenuActionIcon(action) = WeaponListWidget.IconOf(info);
+                _weapons.Add(new Item
+                {
+                    Action = action,
+                    Station = index,
+                    Run = () => BuildingSession.Weapons?.Select(building, index),
+                });
+            }
         }
 
         private static void AddMain(RadialMenuAction[] templates, RadialMenuAction.ActionType kind, Func<string> label, Action run)

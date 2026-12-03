@@ -238,6 +238,9 @@ namespace PlayableVehicles
             handler.RegisterHandler<PvShipInput>(FromModClient<PvShipInput>(ShipRemoteDriver.OnInput), false);
             handler.RegisterHandler<PvDeployFobRequest>(FromModClient<PvDeployFobRequest>(FobSystem.OnDeployRequest), false);
             handler.RegisterHandler<PvPackFobRequest>(FromModClient<PvPackFobRequest>(FobSystem.OnPackRequest), false);
+            handler.RegisterHandler<PvBuildingEnterRequest>(FromModClient<PvBuildingEnterRequest>(BuildingRemoteDriver.OnEnter), false);
+            handler.RegisterHandler<PvBuildingExitRequest>(FromModClient<PvBuildingExitRequest>(BuildingRemoteDriver.OnExit), false);
+            handler.RegisterHandler<PvBuildingInput>(FromModClient<PvBuildingInput>(BuildingRemoteDriver.OnInput), false);
             ModLog.Info("Multiplayer: server handlers registered (protocol " + PvProtocol.Version + ")");
         }
 
@@ -264,6 +267,8 @@ namespace PlayableVehicles
             handler.RegisterHandler<PvIncomingHit>(FromCompatibleHost<PvIncomingHit>(HitFeedback.OnIncomingHit), false);
             handler.RegisterHandler<PvAmmoState>(FromCompatibleHost<PvAmmoState>(AmmoSync.OnAmmoState), false);
             handler.RegisterHandler<PvFobState>(FromCompatibleHost<PvFobState>(FobSystem.OnFobState), false);
+            handler.RegisterHandler<PvBuildingSessionReply>(FromCompatibleHost<PvBuildingSessionReply>(BuildingClientLink.OnReply), false);
+            handler.RegisterHandler<PvBuildingTurretAim>(FromCompatibleHost<PvBuildingTurretAim>(BuildingTurretSync.OnTurretAim), false);
             handler.RegisterHandler<PvServerRules>(OnServerRules, false);
         }
 
@@ -292,8 +297,10 @@ namespace PlayableVehicles
         {
             RemoteDrivers.EndAll();
             ShipRemoteDriver.EndAll();
+            BuildingRemoteDriver.EndAll();
             TurretSync.ServerReset();
             ShipTurretSync.ServerReset();
+            BuildingTurretSync.ServerReset();
             PurchaseServer.Reset();
             FobSystem.Reset();
             _modClients.Clear();
@@ -308,6 +315,7 @@ namespace PlayableVehicles
         {
             RemoteDrivers.OnDisconnected(connection);
             ShipRemoteDriver.OnDisconnected(connection);
+            BuildingRemoteDriver.OnDisconnected(connection);
             _modClients.Remove(connection);
             ClearRequireMod(connection);
         }
@@ -316,8 +324,10 @@ namespace PlayableVehicles
         {
             ClientLink.OnDisconnected();
             ShipClientLink.OnDisconnected();
+            BuildingClientLink.OnDisconnected();
             TurretSync.ClientReset();
             ShipTurretSync.ClientReset();
+            BuildingTurretSync.ClientReset();
             AmmoSync.ClientReset();
             PurchaseClient.Reset();
             LogisticsLink.ClientReset();

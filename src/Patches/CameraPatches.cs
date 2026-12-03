@@ -53,7 +53,7 @@ namespace PlayableVehicles
 
         private static bool Prefix()
         {
-            return !VehicleSession.IsActive && !ShipSession.IsActive;
+            return !VehicleSession.IsActive && !ShipSession.IsActive && !BuildingSession.IsActive;
         }
     }
 
@@ -69,6 +69,7 @@ namespace PlayableVehicles
             {
                 if (VehicleSession.IsActive) VehicleSession.ViewCamera?.AddShake(__0, __1);
                 else if (ShipSession.IsActive) ShipSession.Camera?.AddShake(__0, __1);
+                else if (BuildingSession.IsActive) BuildingSession.Camera?.AddShake(__0, __1);
             }
             catch (Exception e)
             {
@@ -84,6 +85,7 @@ namespace PlayableVehicles
         {
             VehicleSession.UpdateCamera();
             ShipSession.UpdateCamera();
+            BuildingSession.UpdateCamera();
         }
     }
 }

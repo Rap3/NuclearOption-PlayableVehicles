@@ -83,9 +83,51 @@ namespace PlayableVehicles
         public PvReply Reply;
     }
 
+    internal struct PvBuildingEnterRequest
+    {
+        public uint BuildingId;
+    }
+
+    internal struct PvBuildingExitRequest
+    {
+        public uint BuildingId;
+    }
+
+    internal struct PvBuildingSessionReply
+    {
+        public uint BuildingId;
+        public PvReply Reply;
+    }
+
+    internal struct PvBuildingInput
+    {
+        public uint BuildingId;
+        public float AimX;
+        public float AimY;
+        public float AimZ;
+        public float AimDirX;
+        public float AimDirY;
+        public float AimDirZ;
+        public bool Fire;
+        public byte Station;
+        public byte TurretMode;
+        public uint LockId;
+        public ushort Seq;
+        public float ClientTime;
+    }
+
+    internal struct PvBuildingTurretAim
+    {
+        public uint BuildingId;
+        public byte Station;
+        public float AimX;
+        public float AimY;
+        public float AimZ;
+    }
+
     internal static class PvProtocol
     {
-        public const byte Version = 14;
+        public const byte Version = 15;
         public const byte Legacy = 1;
         public const byte FirstVersioned = 2;
     }
@@ -795,6 +837,79 @@ namespace PlayableVehicles
             {
                 BuildingId = r.ReadUInt32(),
                 Active = r.ReadBoolean(),
+            };
+
+            MessagePacker.RegisterMessage<PvBuildingEnterRequest>();
+            MessagePacker.RegisterMessage<PvBuildingExitRequest>();
+            MessagePacker.RegisterMessage<PvBuildingSessionReply>();
+            MessagePacker.RegisterMessage<PvBuildingInput>();
+            MessagePacker.RegisterMessage<PvBuildingTurretAim>();
+
+            Writer<PvBuildingEnterRequest>.Write = (w, m) => w.WriteUInt32(m.BuildingId);
+            Reader<PvBuildingEnterRequest>.Read = r => new PvBuildingEnterRequest { BuildingId = r.ReadUInt32() };
+
+            Writer<PvBuildingExitRequest>.Write = (w, m) => w.WriteUInt32(m.BuildingId);
+            Reader<PvBuildingExitRequest>.Read = r => new PvBuildingExitRequest { BuildingId = r.ReadUInt32() };
+
+            Writer<PvBuildingSessionReply>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.BuildingId);
+                w.WriteByte((byte)m.Reply);
+            };
+            Reader<PvBuildingSessionReply>.Read = r => new PvBuildingSessionReply
+            {
+                BuildingId = r.ReadUInt32(),
+                Reply = (PvReply)r.ReadByte(),
+            };
+
+            Writer<PvBuildingInput>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.BuildingId);
+                w.WriteSingle(m.AimX);
+                w.WriteSingle(m.AimY);
+                w.WriteSingle(m.AimZ);
+                w.WriteSingle(m.AimDirX);
+                w.WriteSingle(m.AimDirY);
+                w.WriteSingle(m.AimDirZ);
+                w.WriteBoolean(m.Fire);
+                w.WriteByte(m.Station);
+                w.WriteByte(m.TurretMode);
+                w.WriteUInt32(m.LockId);
+                w.WriteUInt16(m.Seq);
+                w.WriteSingle(m.ClientTime);
+            };
+            Reader<PvBuildingInput>.Read = r => new PvBuildingInput
+            {
+                BuildingId = r.ReadUInt32(),
+                AimX = r.ReadSingle(),
+                AimY = r.ReadSingle(),
+                AimZ = r.ReadSingle(),
+                AimDirX = r.ReadSingle(),
+                AimDirY = r.ReadSingle(),
+                AimDirZ = r.ReadSingle(),
+                Fire = r.ReadBoolean(),
+                Station = r.ReadByte(),
+                TurretMode = r.ReadByte(),
+                LockId = r.ReadUInt32(),
+                Seq = r.ReadUInt16(),
+                ClientTime = r.ReadSingle(),
+            };
+
+            Writer<PvBuildingTurretAim>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.BuildingId);
+                w.WriteByte(m.Station);
+                w.WriteSingle(m.AimX);
+                w.WriteSingle(m.AimY);
+                w.WriteSingle(m.AimZ);
+            };
+            Reader<PvBuildingTurretAim>.Read = r => new PvBuildingTurretAim
+            {
+                BuildingId = r.ReadUInt32(),
+                Station = r.ReadByte(),
+                AimX = r.ReadSingle(),
+                AimY = r.ReadSingle(),
+                AimZ = r.ReadSingle(),
             };
         }
 

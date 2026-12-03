@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.4
+
+- **Static emplacements & fortifications.** Control armed static buildings of your faction (stationary AA/SAM turrets, bunkers, pillboxes, etc.) via **F7**, target selection, or the tactical map. Includes manual turret aiming and target lock (with lead and range/reach checks), AI turret modes (**Engage / Defense / Hold**) in the radial menu, full HUD, minimap, and multiplayer sync (protocol `15`).
+- **Boscali Summer compatibility.** Added runtime compatibility guards for camera, HUD board, radial menu, and map icon click priority so both mods work together cleanly.
+
 ## 1.2.3
 
 - **Field FOBs (Forward Operating Bases).** Supply trucks (`Truck2-M`, `HLT-M`) can now deploy a field FOB from the radial menu (`Deploy FOB`) with ammo supply, camouflage net, and HESCO perimeter. You can buy and sell ground vehicles directly at your FOB or pack it back into a supply truck anytime using **PACK UP FOB** in the FOB purchase menu. Dynamic per-player limit: up to **3 FOBs** when your faction has `<= 3` players, dropping to **1 FOB** per player above 3 players *(this limit may be adjusted in future updates)*.

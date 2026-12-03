@@ -25,6 +25,11 @@ namespace PlayableVehicles
         public static bool HasOptic(Unit vehicle)
         {
             if (vehicle is GroundVehicle ground) return HasOptic(ground);
+            if (vehicle is Building b)
+            {
+                BuildingWeapons bw = BuildingSession.WeaponsFor(b);
+                return bw != null && bw.HasSight(b);
+            }
             ShipWeapons weapons = ShipDriver.WeaponsFor(vehicle);
             return weapons != null && weapons.HasSight;
         }
@@ -32,6 +37,11 @@ namespace PlayableVehicles
         public static bool TryGetOpticPoint(Unit vehicle, out Vector3 position)
         {
             if (vehicle is GroundVehicle ground) return TryGetOpticPoint(ground, out position);
+            if (vehicle is Building b)
+            {
+                BuildingWeapons bw = BuildingSession.WeaponsFor(b);
+                if (bw != null) return bw.TryGetSight(b, out position);
+            }
             if (vehicle is Ship)
             {
                 ShipWeapons weapons = ShipDriver.WeaponsFor(vehicle);

@@ -60,8 +60,8 @@ namespace PlayableVehicles
 
         public static Ray ViewRay(Camera camera)
         {
-            VehicleCamera view = VehicleSession.ViewCamera ?? ShipSession.Camera;
-            if ((VehicleSession.IsActive || ShipSession.IsActive) && view != null && view.HasAimRay) return view.AimRay;
+            VehicleCamera view = VehicleSession.ViewCamera ?? ShipSession.Camera ?? BuildingSession.Camera;
+            if ((VehicleSession.IsActive || ShipSession.IsActive || BuildingSession.IsActive) && view != null && view.HasAimRay) return view.AimRay;
             return camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         }
 

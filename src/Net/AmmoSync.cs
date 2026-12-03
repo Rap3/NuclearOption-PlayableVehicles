@@ -30,6 +30,12 @@ namespace PlayableVehicles
                 ref session.AmmoSentCount, ref session.AmmoSentRearm, ref session.NextAmmoTime, ref session.AmmoKeepAliveTime);
         }
 
+        public static void ServerTickBuilding(BuildingRemoteDriver.Session session)
+        {
+            ServerTickUnit(session.Building, session.Connection, ref session.AmmoSent, ref session.AmmoBuild,
+                ref session.AmmoSentCount, ref session.AmmoSentRearm, ref session.NextAmmoTime, ref session.AmmoKeepAliveTime);
+        }
+
         private static void ServerTickUnit(Unit unit, INetworkPlayer connection,
             ref PvStationAmmo[] sent, ref PvStationAmmo[] build, ref int sentCount, ref bool sentRearm,
             ref float nextAmmoTime, ref float keepAliveTime)
@@ -116,12 +122,13 @@ namespace PlayableVehicles
                 && unit.persistentID.Id == _vehicleId && Time.unscaledTime - _time < StaleAfter;
         }
 
-        private static bool IsClientDriver => VehicleSession.IsClientDriver || ShipSession.IsClientDriver;
+        private static bool IsClientDriver => VehicleSession.IsClientDriver || ShipSession.IsClientDriver || BuildingSession.IsClientDriver;
 
         private static Unit DrivenUnit()
         {
             if (VehicleSession.IsClientDriver) return VehicleSession.Vehicle;
             if (ShipSession.IsClientDriver) return ShipSession.Ship;
+            if (BuildingSession.IsClientDriver) return BuildingSession.Building;
             return null;
         }
 

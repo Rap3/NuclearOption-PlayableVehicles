@@ -112,9 +112,11 @@ namespace PlayableVehicles
             Camera camera = context.Camera;
             Unit target = context.Ship != null
                 ? (ShipSession.Weapons != null ? ShipSession.Weapons.Target : null)
-                : context.Turrets != null ? context.Turrets.LockedTarget : null;
+                : context.Unit is Building
+                    ? (BuildingSession.Weapons != null ? BuildingSession.Weapons.Target : null)
+                    : context.Turrets != null ? context.Turrets.LockedTarget : null;
 
-            if (context.Ship != null) RefreshSarhMarkers(context.Ship, camera, target);
+            if (context.Ship != null || context.Turrets == null) RefreshSarhMarkers(context.Ship, camera, target);
 
             if (target == null)
             {
@@ -156,7 +158,16 @@ namespace PlayableVehicles
                 SetActive(_lead, false);
                 return;
             }
-            Vector3 leadScreen = camera.WorldToScreenPoint(context.Turrets.LeadPoint);
+            bool hasLead = context.Unit is Building
+                ? (BuildingSession.Weapons != null && BuildingSession.Weapons.HasLead)
+                : context.Turrets != null;
+            if (!hasLead)
+            {
+                SetActive(_lead, false);
+                return;
+            }
+            Vector3 leadWorld = context.Unit is Building ? BuildingSession.Weapons.LeadPoint : context.Turrets.LeadPoint;
+            Vector3 leadScreen = camera.WorldToScreenPoint(leadWorld);
             bool leadVisible = targetVisible && leadScreen.z > 0f
                 && Vector2.Distance(new Vector2(leadScreen.x, leadScreen.y), new Vector2(targetScreen.x, targetScreen.y)) >= MinLeadPixels;
             SetActive(_lead, leadVisible);
@@ -222,7 +233,15 @@ namespace PlayableVehicles
 
         private static Color RangeColor(HudContext context, Unit target, Vector3 targetPoint)
         {
-            if (context.Ship != null)
+            if (context.Unit is Building)
+            {
+                BuildingWeapons bw = BuildingSession.Weapons;
+                float distance = Vector3.Distance(context.Unit.transform.position, targetPoint);
+                bool outOfReach = bw != null && bw.SelectedReach > 1f && distance > bw.SelectedReach;
+                bool outOfRange = bw != null && bw.SelectedMaxRange > 1f && distance > bw.SelectedMaxRange;
+                return (outOfReach || outOfRange) ? HudStyle.Alert : HudStyle.Warning;
+            }
+            if (context.Ship != null || context.Turrets == null)
             {
                 ShipWeapons weapons = ShipSession.Weapons;
                 float distance = Vector3.Distance(context.Unit.transform.position, targetPoint);

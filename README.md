@@ -301,9 +301,9 @@ something went wrong in game, attach `BepInEx\LogOutput.log` from your game fold
 ## AI assistance
 
 This mod was developed with AI assistance. A significant part of its codebase was written or
-refactored by an AI coding agent under the author's direction and review. No AI-generated assets
-are used: all models, textures, audio and other content come from the game itself or were made
-by the author.
+refactored by an AI coding agent under the author's direction and review, and AI image generation
+was used to create the custom tactical map depot/FOB icons. All 3D models, audio and other
+in-game assets come from the game itself.
 
 ## Disclaimer
 

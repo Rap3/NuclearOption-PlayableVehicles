@@ -145,6 +145,7 @@ namespace PlayableVehicles
         private static Unit LocalUnit =>
             VehicleSession.IsActive && !VehicleSession.IsClientDriver ? (Unit)VehicleSession.Vehicle
             : ShipSession.IsActive ? (Unit)ShipSession.Ship
+            : BuildingSession.IsActive ? (Unit)BuildingSession.Building
             : null;
     }
 }

@@ -10,7 +10,7 @@ namespace PlayableVehicles
     {
         public const string Guid = "PlayableVehicles";
         public const string Name = "Nuclear Option Playable Ground Vehicles";
-        public const string Version = "1.2.3";
+        public const string Version = "1.2.4";
 
         private Harmony _harmony;
         private bool _ready;
@@ -72,14 +72,18 @@ namespace PlayableVehicles
                 new GuardedTick("NetBridge.Tick", NetBridge.Tick),
                 new GuardedTick("RemoteDrivers.Tick", RemoteDrivers.Tick),
                 new GuardedTick("ShipRemoteDriver.Tick", ShipRemoteDriver.Tick),
+                new GuardedTick("BuildingRemoteDriver.Tick", BuildingRemoteDriver.Tick),
                 new GuardedTick("TurretSync.ServerTick", TurretSync.ServerTick),
                 new GuardedTick("ShipTurretSync.ServerTick", ShipTurretSync.ServerTick),
+                new GuardedTick("BuildingTurretSync.ServerTick", BuildingTurretSync.ServerTick),
                 new GuardedTick("ClientLink.Tick", ClientLink.Tick),
                 new GuardedTick("ShipClientLink.Tick", ShipClientLink.Tick),
+                new GuardedTick("BuildingClientLink.Tick", BuildingClientLink.Tick),
                 new GuardedTick("PurchaseClient.Tick", PurchaseClient.Tick),
                 new GuardedTick("KillCredit.Tick", KillCredit.Tick),
                 new GuardedTick("VehicleSession.Tick", VehicleSession.Tick),
                     new GuardedTick("ShipSession.Tick", ShipSession.Tick),
+                new GuardedTick("BuildingSession.Tick", BuildingSession.Tick),
                 new GuardedTick("PurchasePanel.Tick", PurchasePanel.Tick),
                 new GuardedTick("ShipPurchasePanel.Tick", ShipPurchasePanel.Tick),
                 new GuardedTick("FireControlPanel.Tick", FireControlPanel.Tick),
@@ -97,6 +101,11 @@ namespace PlayableVehicles
             _fixedTick = new GuardedTick("ClientFixedTick", ClientFixedTick);
             _lateTick = new GuardedTick("VehicleSession.LateTick", VehicleSession.LateTick);
             _ready = true;
+        }
+
+        private void Start()
+        {
+            if (_ready && _harmony != null) BoscaliCompat.Apply(_harmony);
         }
 
         private static void LogGameBuild()
@@ -180,6 +189,7 @@ namespace PlayableVehicles
         {
             TurretSync.ClientFixedTick();
             ShipTurretSync.ClientFixedTick();
+            BuildingTurretSync.ClientFixedTick();
         }
 
         private void LateUpdate()

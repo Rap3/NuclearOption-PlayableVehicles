@@ -62,7 +62,9 @@ namespace PlayableVehicles
         {
             Turret turret = context.Ship != null
                 ? (ShipSession.Weapons != null ? ShipSession.Weapons.SightTurret : null)
-                : context.Turrets != null ? context.Turrets.PrimaryTurret : null;
+                : context.Unit is Building b
+                    ? BuildingSession.Weapons?.PrimaryTurret(b)
+                    : context.Turrets != null ? context.Turrets.PrimaryTurret : null;
             float hullYaw = context.Unit.transform.eulerAngles.y;
             float turretYaw = turret != null ? turret.transform.eulerAngles.y : hullYaw;
 

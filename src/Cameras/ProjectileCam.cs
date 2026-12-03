@@ -29,7 +29,7 @@ namespace PlayableVehicles
 
         public static void Toggle()
         {
-            if (!VehicleSession.IsActive && !ShipSession.IsActive) return;
+            if (!VehicleSession.IsActive && !ShipSession.IsActive && !BuildingSession.IsActive) return;
             if (IsActive || IsWaiting)
             {
                 Stop();
@@ -45,7 +45,7 @@ namespace PlayableVehicles
             if (!IsActive) return;
             Active = Kind.None;
             _missile = null;
-            (VehicleSession.ViewCamera ?? ShipSession.Camera)?.ProjectileEnded();
+            (VehicleSession.ViewCamera ?? ShipSession.Camera ?? BuildingSession.Camera)?.ProjectileEnded();
         }
 
         public static void Reset()
@@ -98,7 +98,7 @@ namespace PlayableVehicles
             Age = 0f;
             Active = Kind.Shell;
             IsWaiting = false;
-            (VehicleSession.ViewCamera ?? ShipSession.Camera)?.ProjectileStarted(velocity);
+            (VehicleSession.ViewCamera ?? ShipSession.Camera ?? BuildingSession.Camera)?.ProjectileStarted(velocity);
         }
 
         public static void RecordMissile(Missile missile, Unit owner)
@@ -112,7 +112,7 @@ namespace PlayableVehicles
             Age = 0f;
             Active = Kind.Missile;
             IsWaiting = false;
-            (VehicleSession.ViewCamera ?? ShipSession.Camera)?.ProjectileStarted(_velocity);
+            (VehicleSession.ViewCamera ?? ShipSession.Camera ?? BuildingSession.Camera)?.ProjectileStarted(_velocity);
         }
 
         private static bool IsOwn(Unit owner)
@@ -120,6 +120,7 @@ namespace PlayableVehicles
             if (owner == null) return false;
             if (VehicleSession.IsActive && (object)owner == (object)VehicleSession.Vehicle) return true;
             if (ShipSession.IsActive && (object)owner == (object)ShipSession.Ship) return true;
+            if (BuildingSession.IsActive && (object)owner == (object)BuildingSession.Building) return true;
             return false;
         }
 

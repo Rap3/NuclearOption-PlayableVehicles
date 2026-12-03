@@ -8,7 +8,8 @@ namespace PlayableVehicles
         private static bool Prefix(WeaponStation __instance)
         {
             ShipWeapons weapons = ShipDriver.WeaponsForStation(__instance);
-            return weapons == null || weapons.AllowsStation(__instance);
+            if (weapons != null && !weapons.AllowsStation(__instance)) return false;
+            return BuildingSession.AllowsStation(__instance);
         }
     }
 
@@ -18,7 +19,8 @@ namespace PlayableVehicles
         private static bool Prefix(WeaponStation __instance)
         {
             ShipWeapons weapons = ShipDriver.WeaponsForStation(__instance);
-            return weapons == null || weapons.AllowsStation(__instance);
+            if (weapons != null && !weapons.AllowsStation(__instance)) return false;
+            return BuildingSession.AllowsStation(__instance);
         }
     }
 

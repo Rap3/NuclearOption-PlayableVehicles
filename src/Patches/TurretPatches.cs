@@ -21,6 +21,12 @@ namespace PlayableVehicles
                     if (weapons != null) return !weapons.IsManual(__instance);
                     return !ShipTurretSync.IsRemoteManual(__instance);
                 }
+                if (attached is Building)
+                {
+                    BuildingWeapons bw = BuildingSession.WeaponsFor(attached);
+                    if (bw != null) return !bw.IsManual(__instance);
+                    return !BuildingTurretSync.IsRemoteManual(__instance);
+                }
 
                 return PointDefence.RunsVanilla(__instance);
             }
