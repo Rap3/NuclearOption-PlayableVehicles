@@ -6,7 +6,7 @@ namespace PlayableVehicles
 {
     internal sealed class ShipStatusWidget : HudWidget
     {
-        private const float Height = 150f;
+        internal const float Height = 172f;
         private const float GapAboveMap = 8f;
         private const float Width = 280f;
         private static readonly Vector2 FallbackPosition = new Vector2(40f, 330f);
@@ -18,6 +18,7 @@ namespace PlayableVehicles
         private TextMeshProUGUI _mode;
         private TextMeshProUGUI _hull;
         private TextMeshProUGUI _flood;
+        private TextMeshProUGUI _dc;
         private readonly ShipSilhouette _shape = new ShipSilhouette();
 
         private const float PlaceInterval = 0.25f;
@@ -49,7 +50,7 @@ namespace PlayableVehicles
             _mode.rectTransform.pivot = new Vector2(1f, 1f);
 
             var silhouetteRect = HudStyle.CreateRect("Silhouette", _area, new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 8f), new Vector2(Width - 24f, 76f));
+                new Vector2(0f, 16f), new Vector2(Width - 24f, 76f));
             _silhouette = silhouetteRect.gameObject.AddComponent<RawImage>();
             _silhouette.raycastTarget = false;
             _silhouette.texture = _shape.Texture;
@@ -58,12 +59,15 @@ namespace PlayableVehicles
             Legend("Dmg", 84f, "DMG", HudStyle.Warning);
             Legend("Lost", 164f, "LOST", HudStyle.Alert);
 
-            _hull = HudStyle.CreateText("Hull", _area, new Vector2(0f, 0f), new Vector2(12f, 12f),
+            _hull = HudStyle.CreateText("Hull", _area, new Vector2(0f, 0f), new Vector2(12f, 34f),
                 new Vector2(140f, 18f), 14f, TextAlignmentOptions.MidlineLeft);
             _hull.rectTransform.pivot = new Vector2(0f, 0f);
-            _flood = HudStyle.CreateText("Flood", _area, new Vector2(1f, 0f), new Vector2(-12f, 12f),
+            _flood = HudStyle.CreateText("Flood", _area, new Vector2(1f, 0f), new Vector2(-12f, 34f),
                 new Vector2(140f, 18f), 13f, TextAlignmentOptions.MidlineRight);
             _flood.rectTransform.pivot = new Vector2(1f, 0f);
+            _dc = HudStyle.CreateText("DamageControl", _area, new Vector2(0f, 0f), new Vector2(12f, 10f),
+                new Vector2(Width - 24f, 18f), 11f, TextAlignmentOptions.MidlineLeft);
+            _dc.rectTransform.pivot = new Vector2(0f, 0f);
         }
 
         private TextMeshProUGUI Label(string name, string text, float size, Vector2 position, Vector2 rect,
@@ -77,10 +81,10 @@ namespace PlayableVehicles
 
         private void Legend(string name, float x, string text, Color color)
         {
-            HudStyle.CreateImage("Chip" + name, _area, new Vector2(0f, 0f), new Vector2(x, 44f),
+            HudStyle.CreateImage("Chip" + name, _area, new Vector2(0f, 0f), new Vector2(x, 66f),
                 new Vector2(8f, 8f), color);
             TextMeshProUGUI label = HudStyle.CreateText("Legend" + name, _area, new Vector2(0f, 0f),
-                new Vector2(x + 8f, 44f), new Vector2(60f, 14f), 9f, TextAlignmentOptions.MidlineLeft);
+                new Vector2(x + 8f, 66f), new Vector2(60f, 14f), 9f, TextAlignmentOptions.MidlineLeft);
             label.text = text;
             label.rectTransform.pivot = new Vector2(0f, 0.5f);
         }
@@ -106,23 +110,32 @@ namespace PlayableVehicles
 
             _silhouette.texture = _shape.Update(ship);
 
+            ShipDamageControl.View dc = ShipDamageControl.GetView(ship);
             float hull = 100f;
             float flood = 0f;
-            int count = 0;
-            float sum = 0f;
-            if (ship.parts != null)
+            if (!NetBridge.IsServer && ShipSession.IsClientDriver && dc.HasServerStats)
             {
-                for (int i = 0; i < ship.parts.Count; i++)
-                {
-                    ShipPart part = ship.parts[i];
-                    if (part == null) continue;
-                    sum += part.hitPoints;
-                    count++;
-                    float max = part.GetLeakMax();
-                    if (max > 0.01f) flood = Mathf.Max(flood, Mathf.Clamp01(part.GetLeak() / max));
-                }
+                hull = dc.HullPercent;
+                flood = dc.FloodPercent * 0.01f;
             }
-            if (count > 0) hull = Mathf.Clamp(sum / count, 0f, 100f);
+            else
+            {
+                int count = 0;
+                float sum = 0f;
+                if (ship.parts != null)
+                {
+                    for (int i = 0; i < ship.parts.Count; i++)
+                    {
+                        ShipPart part = ship.parts[i];
+                        if (part == null) continue;
+                        sum += part.hitPoints;
+                        count++;
+                        float max = part.GetLeakMax();
+                        if (max > 0.01f) flood = Mathf.Max(flood, Mathf.Clamp01(part.GetLeak() / max));
+                    }
+                }
+                if (count > 0) hull = Mathf.Clamp(sum / count, 0f, 100f);
+            }
 
             Color hullColor = hull > 60f ? HudStyle.Normal : hull > 30f ? HudStyle.Warning : HudStyle.Alert;
             int hullPercent = Mathf.RoundToInt(hull);
@@ -151,6 +164,40 @@ namespace PlayableVehicles
                 : turretMode == ShipWeapons.Mode.Hold ? HudStyle.Dim
                 : turretMode == ShipWeapons.Mode.Defense ? HudStyle.Warning
                 : HudStyle.Normal;
+
+            if (_dc != null)
+            {
+                string keyName = ModConfig.ShipDamageControlKey != null ? ModConfig.ShipDamageControlKey.Value.ToString().ToUpperInvariant() : "H";
+                string dcText;
+                Color dcColor;
+                if (dc.PoolPercent == 0)
+                {
+                    dcText = "DC 0%  DEPLETED";
+                    dcColor = HudStyle.Alert;
+                }
+                else if (dc.ActiveMode == ShipDamageControl.Mode.Pump)
+                {
+                    dcText = "DC " + dc.PoolPercent + "%  PUMP " + dc.PumpSeconds + "s";
+                    dcColor = dc.PoolPercent < 30 ? HudStyle.Warning : HudStyle.Normal;
+                }
+                else if (dc.ActiveMode == ShipDamageControl.Mode.Repair)
+                {
+                    dcText = "DC " + dc.PoolPercent + "%  REP " + dc.RepairSeconds + "s";
+                    dcColor = dc.PoolPercent < 30 ? HudStyle.Warning : HudStyle.Normal;
+                }
+                else if (dc.ActiveMode == ShipDamageControl.Mode.Both)
+                {
+                    dcText = "DC " + dc.PoolPercent + "%  PUMP " + dc.PumpSeconds + "s / REP " + dc.RepairSeconds + "s (60%)";
+                    dcColor = HudStyle.Warning;
+                }
+                else
+                {
+                    dcText = "DC " + dc.PoolPercent + "%  OFF [" + keyName + "]";
+                    dcColor = (dc.HasFlood || dc.HasDamage) ? HudStyle.Warning : HudStyle.Dim;
+                }
+                if (_dc.text != dcText) _dc.text = dcText;
+                _dc.color = dcColor;
+            }
         }
 
         private void Place(HudContext context)

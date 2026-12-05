@@ -411,7 +411,7 @@ namespace PlayableVehicles
 
         internal static Vector3 KeepAboveGround(Vector3 position)
         {
-            const float probeHeight = 50f;
+            const float probeHeight = 0.35f;
             Vector3 origin = position + Vector3.up * probeHeight;
             if (Physics.Raycast(origin, Vector3.down, out RaycastHit ground, probeHeight + 20f,
                     PhysicsLayers.StaticsMask, QueryTriggerInteraction.Ignore))

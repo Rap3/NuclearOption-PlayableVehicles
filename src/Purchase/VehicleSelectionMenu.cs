@@ -83,6 +83,16 @@ namespace PlayableVehicles
         private static GameObject _preview;
         private static Transform _followProxy;
         private static float _nextRefresh;
+        private static string _noticeText;
+        private static float _noticeUntil;
+
+        public static void ShowNotice(string text)
+        {
+            if (!IsOpen || string.IsNullOrEmpty(text)) return;
+            _noticeText = text;
+            _noticeUntil = Time.unscaledTime + 4f;
+            _nextRefresh = 0f;
+        }
 
         public static bool IsOpen => _root != null && _root.activeSelf;
 
@@ -137,6 +147,8 @@ namespace PlayableVehicles
             Refresh();
         }
 
+        public static void CloseForDeploy() => Close(false);
+
         public static void Close()
         {
             Close(true);
@@ -167,6 +179,7 @@ namespace PlayableVehicles
             if (!VanillaWindow.AnyOpen && Object.FindObjectOfType<AircraftSelectionMenu>() == null) CursorManager.SetFlag(CursorFlags.SelectionMenu, false);
             if (returnToMap) ReturnToPreviousView();
             _point = null;
+            _noticeText = null;
         }
 
         public static void ReturnToPreviousView()
@@ -573,7 +586,7 @@ namespace PlayableVehicles
                 if (!ShipShop.IsNavalBase(_point != null ? _point.Airbase : null, player.HQ)) return "Ships cannot be purchased at this base";
                 VehicleShop.Result shipRestriction = ShipShop.Restriction(player, ship);
                 if (shipRestriction != VehicleShop.Result.Purchased) return ShipShop.RestrictionText(shipRestriction, ship);
-                float shipCooldown = PurchaseClient.ShipCooldownRemaining();
+                float shipCooldown = PurchaseClient.ShipCooldownRemaining(_point);
                 if (shipCooldown > 0f) return string.Format("Unavailable for {0:F0}s", Mathf.Ceil(shipCooldown));
                 if (!NavalSpots.TryFind(_point.Airbase, ship, out _, out _)) return "No clear deep water near this base";
                 restricted = false;
@@ -586,7 +599,7 @@ namespace PlayableVehicles
             if (player.HQ.preventDonation && (_point == null || !_point.IsAirbase)) return "Purchasing vehicles is disabled in this mission";
             VehicleShop.Result restriction = VehicleShop.Restriction(player, vehicle);
             if (restriction != VehicleShop.Result.Purchased) return VehicleShop.RestrictionText(restriction, vehicle);
-            float cooldown = PurchaseClient.CooldownRemaining(vehicle);
+            float cooldown = PurchaseClient.CooldownRemaining(_point, vehicle);
             if (cooldown > 0f) return string.Format("Unavailable for {0:F0}s", Mathf.Ceil(cooldown));
             restricted = false;
             if (player.Allocation < entry.Price) return "Insufficient funds";
@@ -617,7 +630,8 @@ namespace PlayableVehicles
             string staticNote = isStatic
                 ? "<color=#C8C8C8>Static emplacement: turret control only" + (vehicleDef.CanSlingLoad ? ", transported by helicopter sling" : "") + "</color>\n"
                 : "";
-            _description.text = (reason != null ? "<color=#FF8080>" + reason + "</color>\n" : "") + staticNote + definition.description;
+            string notice = reason ?? (_noticeText != null && Time.unscaledTime < _noticeUntil ? _noticeText : null);
+            _description.text = (notice != null ? "<color=#FF8080>" + notice + "</color>\n" : "") + staticNote + definition.description;
 
             _priceValue.text = UnitConverter.ValueReading(_selected.Price);
             _typeValue.text = UnitTypeName(definition) + (isStatic ? " (STATIC)" : "");
@@ -963,7 +977,6 @@ namespace PlayableVehicles
             if (_selected == null || _point == null) return;
             PurchasePoint point = _point;
             UnitDefinition definition = _selected.Definition;
-            Close(false);
             if (definition is ShipDefinition ship) PurchaseClient.RequestShip(point, ship, true);
             else if (definition is VehicleDefinition vehicle) PurchaseClient.Request(point, vehicle, true);
         }

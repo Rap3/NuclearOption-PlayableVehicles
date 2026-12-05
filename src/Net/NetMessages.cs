@@ -83,6 +83,25 @@ namespace PlayableVehicles
         public PvReply Reply;
     }
 
+    internal struct PvShipDamageControlCmd
+    {
+        public uint ShipId;
+        public byte Mode;
+    }
+
+    internal struct PvShipDamageControlState
+    {
+        public uint ShipId;
+        public byte Mode;
+        public byte PoolPercent;
+        public ushort PumpSeconds;
+        public ushort RepairSeconds;
+        public bool HasFlood;
+        public bool HasDamage;
+        public byte HullPercent;
+        public byte FloodPercent;
+    }
+
     internal struct PvBuildingEnterRequest
     {
         public uint BuildingId;
@@ -127,7 +146,7 @@ namespace PlayableVehicles
 
     internal static class PvProtocol
     {
-        public const byte Version = 15;
+        public const byte Version = 16;
         public const byte Legacy = 1;
         public const byte FirstVersioned = 2;
     }
@@ -404,6 +423,7 @@ namespace PlayableVehicles
                 w.WriteBoolean(m.HasAimHit);
                 w.WriteBoolean(m.Fire);
                 w.WriteByte(m.Station);
+                w.WriteByte(m.TurretMode);
                 w.WriteUInt32(m.LockId);
                 w.WriteUInt16(m.Seq);
                 w.WriteSingle(m.ClientTime);
@@ -423,6 +443,7 @@ namespace PlayableVehicles
                 HasAimHit = r.ReadBoolean(),
                 Fire = r.ReadBoolean(),
                 Station = r.ReadByte(),
+                TurretMode = r.ReadByte(),
                 LockId = r.ReadUInt32(),
                 Seq = r.ReadUInt16(),
                 ClientTime = r.ReadSingle(),
@@ -821,6 +842,8 @@ namespace PlayableVehicles
             MessagePacker.RegisterMessage<PvDeployFobRequest>();
             MessagePacker.RegisterMessage<PvPackFobRequest>();
             MessagePacker.RegisterMessage<PvFobState>();
+            MessagePacker.RegisterMessage<PvShipDamageControlCmd>();
+            MessagePacker.RegisterMessage<PvShipDamageControlState>();
 
             Writer<PvDeployFobRequest>.Write = (w, m) => w.WriteUInt32(m.VehicleId);
             Reader<PvDeployFobRequest>.Read = r => new PvDeployFobRequest { VehicleId = r.ReadUInt32() };
@@ -910,6 +933,42 @@ namespace PlayableVehicles
                 AimX = r.ReadSingle(),
                 AimY = r.ReadSingle(),
                 AimZ = r.ReadSingle(),
+            };
+
+            Writer<PvShipDamageControlCmd>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.ShipId);
+                w.WriteByte(m.Mode);
+            };
+            Reader<PvShipDamageControlCmd>.Read = r => new PvShipDamageControlCmd
+            {
+                ShipId = r.ReadUInt32(),
+                Mode = r.ReadByte(),
+            };
+
+            Writer<PvShipDamageControlState>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.ShipId);
+                w.WriteByte(m.Mode);
+                w.WriteByte(m.PoolPercent);
+                w.WriteUInt16(m.PumpSeconds);
+                w.WriteUInt16(m.RepairSeconds);
+                w.WriteBoolean(m.HasFlood);
+                w.WriteBoolean(m.HasDamage);
+                w.WriteByte(m.HullPercent);
+                w.WriteByte(m.FloodPercent);
+            };
+            Reader<PvShipDamageControlState>.Read = r => new PvShipDamageControlState
+            {
+                ShipId = r.ReadUInt32(),
+                Mode = r.ReadByte(),
+                PoolPercent = r.ReadByte(),
+                PumpSeconds = r.ReadUInt16(),
+                RepairSeconds = r.ReadUInt16(),
+                HasFlood = r.ReadBoolean(),
+                HasDamage = r.ReadBoolean(),
+                HullPercent = r.ReadByte(),
+                FloodPercent = r.ReadByte(),
             };
         }
 

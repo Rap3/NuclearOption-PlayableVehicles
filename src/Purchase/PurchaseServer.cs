@@ -18,9 +18,10 @@ namespace PlayableVehicles
             public float Time;
         }
 
-        private static readonly Dictionary<(ulong, VehicleShop.CooldownGroup), float> _nextPurchaseTime =
-            new Dictionary<(ulong, VehicleShop.CooldownGroup), float>();
-        private static readonly Dictionary<ulong, float> _nextShipPurchaseTime = new Dictionary<ulong, float>();
+        private static readonly Dictionary<(ulong, PurchasePoint.PointKind, uint, VehicleShop.CooldownGroup), float> _nextPurchaseTime =
+            new Dictionary<(ulong, PurchasePoint.PointKind, uint, VehicleShop.CooldownGroup), float>();
+        private static readonly Dictionary<(ulong, PurchasePoint.PointKind, uint), float> _nextShipPurchaseTime =
+            new Dictionary<(ulong, PurchasePoint.PointKind, uint), float>();
         private static readonly Dictionary<VehicleDepot, GateLock> _gates = new Dictionary<VehicleDepot, GateLock>();
         private static readonly Dictionary<GroundVehicle, Player> _buyers = new Dictionary<GroundVehicle, Player>();
         private static readonly Dictionary<GroundVehicle, ulong> _buyerKeys = new Dictionary<GroundVehicle, ulong>();
@@ -74,7 +75,7 @@ namespace PlayableVehicles
             if (result != VehicleShop.Result.Purchased) return result;
 
             float now = Time.time;
-            ulong key = PlayerKey(player);
+            var key = (PlayerKey(player), point.Kind, point.Id);
             if (_nextShipPurchaseTime.TryGetValue(key, out float next) && now < next)
             {
                 wait = next - now;
@@ -112,7 +113,7 @@ namespace PlayableVehicles
             if (result != VehicleShop.Result.Purchased) return result;
 
             float now = Time.time;
-            var cooldownKey = (PlayerKey(player), VehicleShop.Group(definition));
+            var cooldownKey = (PlayerKey(player), point.Kind, point.Id, VehicleShop.Group(definition));
             if (_nextPurchaseTime.TryGetValue(cooldownKey, out float next) && now < next)
             {
                 wait = next - now;

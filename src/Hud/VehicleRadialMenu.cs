@@ -439,6 +439,11 @@ namespace PlayableVehicles
             AddMain(templates, RadialMenuAction.ActionType.NavLights,
                 () => ShipSession.Camera != null && ShipSession.Camera.BridgeView ? "External view" : "Bridge view",
                 () => ShipSession.Camera?.ToggleBridgeView());
+            AddMain(templates, RadialMenuAction.ActionType.Gear, () =>
+            {
+                ShipDamageControl.View dc = ShipDamageControl.GetView(ship);
+                return "Damage control: " + ShipDamageControl.ModeLabel(dc.ActiveMode) + " (" + dc.PoolPercent + "%)";
+            }, ShipDamageControl.CycleMode);
             if (PurchasePoint.IsLandingShip(ship))
             {
                 AddMain(templates, RadialMenuAction.ActionType.Gear, () => "Deploy ground vehicle", () =>

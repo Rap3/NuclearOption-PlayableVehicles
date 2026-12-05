@@ -10,7 +10,7 @@ namespace PlayableVehicles
     {
         public const string Guid = "PlayableVehicles";
         public const string Name = "Nuclear Option Playable Ground Vehicles";
-        public const string Version = "1.2.4";
+        public const string Version = "1.2.5";
 
         private Harmony _harmony;
         private bool _ready;
@@ -83,6 +83,7 @@ namespace PlayableVehicles
                 new GuardedTick("KillCredit.Tick", KillCredit.Tick),
                 new GuardedTick("VehicleSession.Tick", VehicleSession.Tick),
                     new GuardedTick("ShipSession.Tick", ShipSession.Tick),
+                new GuardedTick("ShipDamageControl.Tick", ShipDamageControl.Tick),
                 new GuardedTick("BuildingSession.Tick", BuildingSession.Tick),
                 new GuardedTick("PurchasePanel.Tick", PurchasePanel.Tick),
                 new GuardedTick("ShipPurchasePanel.Tick", ShipPurchasePanel.Tick),

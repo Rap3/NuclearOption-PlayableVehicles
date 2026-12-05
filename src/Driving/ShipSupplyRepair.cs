@@ -46,6 +46,7 @@ namespace PlayableVehicles
                     continue;
                 }
 
+                ShipDamageControl.RefillFromSupply(target, TickInterval);
                 if (RepairShip(target, TickInterval))
                 {
                     int id = target.GetInstanceID();

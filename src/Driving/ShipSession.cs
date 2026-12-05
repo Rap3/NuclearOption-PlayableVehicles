@@ -325,6 +325,10 @@ namespace PlayableVehicles
                 return;
             }
             _driver.Weapons.Tick(Ship);
+            if (InputGate.GameplayInputAllowed && InputGate.KeyDown(ModConfig.ShipDamageControlKey.Value))
+            {
+                ShipDamageControl.CycleMode();
+            }
             VehicleRadialMenu.Tick();
         }
 

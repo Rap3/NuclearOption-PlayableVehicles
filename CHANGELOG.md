@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.5
+
+- **Ship Damage Control.** Added manual damage control (`H` / ship radial menu) cycling `Off -> Pump -> Repair -> Both (60% speed) -> Off`, with a displacement-scaled DC pool (`1.5×` total displacement), resupply within 300 m of an **Atlas Class** (`Aryx_SupplyShip1`), and HUD timers/pool readout synced to multiplayer clients.
+- **Multiplayer ship weapons fix.** Fixed non-host client-driven ships not aiming or firing on the host, synced `TurretMode` (`Engage / Defense / Hold`) in `PvShipInput` (protocol `16`), and prevented `"Target lost"` notifications on the host for client locks.
+- **Camera under bridges & roofs.** Fixed third-person camera snapping onto the top of overhead bridges/buildings when driving underneath.
+- **Per-base & per-player cooldowns.** Vehicle and ship purchase cooldowns are now tracked per base and per player, and trying to buy at a busy depot keeps the 3D shop open with a notice instead of exiting.
+- **Compact missile warnings.** Moved the incoming missile list to the top-right corner (max 5 rows + `+N more`) and unified missile warning audio into a single shared alarm.
+
 ## 1.2.4
 
 - **Static emplacements & fortifications.** Control armed static buildings of your faction (stationary AA/SAM turrets, bunkers, pillboxes, etc.) via **F7**, target selection, or the tactical map. Includes manual turret aiming and target lock (with lead and range/reach checks), AI turret modes (**Engage / Defense / Hold**) in the radial menu, full HUD, minimap, and multiplayer sync (protocol `15`).

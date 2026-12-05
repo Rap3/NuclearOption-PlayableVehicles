@@ -9,7 +9,7 @@ namespace PlayableVehicles
         private const float Width = 280f;
         private const float Height = 84f;
         private const float Gap = 8f;
-        private const float StatusHeight = 150f;
+        private const float StatusHeight = ShipStatusWidget.Height;
         private const float SpeedHeight = 96f;
         private const float HintDuration = 15f;
         private static readonly Vector2 FallbackPosition = new Vector2(40f, 330f + StatusHeight + Gap + SpeedHeight + Gap);

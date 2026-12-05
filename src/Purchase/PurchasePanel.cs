@@ -82,7 +82,7 @@ namespace PlayableVehicles
 
             foreach (Entry entry in _entries)
             {
-                float cooldown = PurchaseClient.CooldownRemaining(entry.Definition);
+                float cooldown = PurchaseClient.CooldownRemaining(_point, entry.Definition);
                 bool canSpawn = allowed && cooldown <= 0f;
                 VehicleShop.Result restriction = VehicleShop.Restriction(player, entry.Definition);
                 bool restricted = restriction != VehicleShop.Result.Purchased;

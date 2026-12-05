@@ -88,7 +88,7 @@ namespace PlayableVehicles
             }
 
             float funds = player.Allocation;
-            float cooldown = PurchaseClient.ShipCooldownRemaining();
+            float cooldown = PurchaseClient.ShipCooldownRemaining(_point);
             bool canSpawn = cooldown <= 0f;
 
             foreach (Entry entry in _entries)

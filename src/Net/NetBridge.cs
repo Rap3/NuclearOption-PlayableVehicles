@@ -241,6 +241,7 @@ namespace PlayableVehicles
             handler.RegisterHandler<PvBuildingEnterRequest>(FromModClient<PvBuildingEnterRequest>(BuildingRemoteDriver.OnEnter), false);
             handler.RegisterHandler<PvBuildingExitRequest>(FromModClient<PvBuildingExitRequest>(BuildingRemoteDriver.OnExit), false);
             handler.RegisterHandler<PvBuildingInput>(FromModClient<PvBuildingInput>(BuildingRemoteDriver.OnInput), false);
+            handler.RegisterHandler<PvShipDamageControlCmd>(FromModClient<PvShipDamageControlCmd>(ShipDamageControl.OnClientCmd), false);
             ModLog.Info("Multiplayer: server handlers registered (protocol " + PvProtocol.Version + ")");
         }
 
@@ -269,6 +270,7 @@ namespace PlayableVehicles
             handler.RegisterHandler<PvFobState>(FromCompatibleHost<PvFobState>(FobSystem.OnFobState), false);
             handler.RegisterHandler<PvBuildingSessionReply>(FromCompatibleHost<PvBuildingSessionReply>(BuildingClientLink.OnReply), false);
             handler.RegisterHandler<PvBuildingTurretAim>(FromCompatibleHost<PvBuildingTurretAim>(BuildingTurretSync.OnTurretAim), false);
+            handler.RegisterHandler<PvShipDamageControlState>(FromCompatibleHost<PvShipDamageControlState>(ShipDamageControl.OnServerState), false);
             handler.RegisterHandler<PvServerRules>(OnServerRules, false);
         }
 

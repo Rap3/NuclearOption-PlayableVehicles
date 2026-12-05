@@ -8,8 +8,11 @@ namespace PlayableVehicles
     {
         private const float CheckInterval = 0.2f;
         private const float DetectionRange = 5000f;
-        private const float ListTop = -150f;
+        private const float ListRight = -24f;
+        private const float ListTop = -24f;
         private const float RowHeight = 24f;
+        private const int MaxVisibleRows = 5;
+        private const float AlertOneShotCooldown = 1.5f;
         private const float MarkerSize = 36f;
         private const float EdgeFraction = 0.85f;
 
@@ -30,7 +33,6 @@ namespace PlayableVehicles
         {
             public AudioClip[] Clips;
             public AudioClip Alert;
-            public AudioSource Source;
         }
 
         private readonly List<Threat> _threats = new List<Threat>();
@@ -41,12 +43,15 @@ namespace PlayableVehicles
         private GameObject _rowPrefab;
         private Material _markerMaterial;
         private GameObject _audio;
+        private AudioSource _alarmSource;
+        private TMPro.TextMeshProUGUI _overflowText;
         private float _nextCheck;
+        private float _nextOneShotAt;
 
         public override void Build(RectTransform root, HudContext context)
         {
-            _list = HudStyle.CreateRect("MissileThreats", root, new Vector2(0.5f, 1f), new Vector2(0f, ListTop), new Vector2(420f, 10f));
-            _list.pivot = new Vector2(0.5f, 1f);
+            _list = HudStyle.CreateRect("MissileThreats", root, new Vector2(1f, 1f), new Vector2(ListRight, ListTop), new Vector2(360f, 10f));
+            _list.pivot = new Vector2(1f, 1f);
             _markers = HudStyle.CreateFill("MissileMarkers", root);
 
             CombatHUD combatHud = SceneSingleton<CombatHUD>.i;
@@ -56,29 +61,34 @@ namespace PlayableVehicles
             Image markerImage = markerPrefab != null ? markerPrefab.GetComponent<Image>() : null;
             _markerMaterial = markerImage != null ? markerImage.material : null;
 
+            _overflowText = HudStyle.CreateText("MissileOverflow", _list, new Vector2(1f, 1f), Vector2.zero,
+                new Vector2(360f, RowHeight), 18f, TMPro.TextAlignmentOptions.Right);
+            _overflowText.color = HudStyle.Alert;
+            _overflowText.gameObject.SetActive(false);
+
             _audio = new GameObject("PlayableVehiclesMissileAlarm");
+            _alarmSource = _audio.AddComponent<AudioSource>();
+            _alarmSource.playOnAwake = false;
+            _alarmSource.loop = true;
+            _alarmSource.volume = 0.8f;
+            _alarmSource.spatialBlend = 0f;
+            _alarmSource.dopplerLevel = 0f;
+            if (SoundManager.i != null) _alarmSource.outputAudioMixerGroup = SoundManager.i.MissileAlertMixer;
+
             foreach (GameAccess.ThreatAlarm type in GameAccess.ThreatAlarms(threatList))
             {
                 if (string.IsNullOrEmpty(type.SeekerType) || type.Clips == null || type.Clips.Length == 0 || _alarms.ContainsKey(type.SeekerType)) continue;
-                AudioSource source = _audio.AddComponent<AudioSource>();
-                source.playOnAwake = false;
-                source.loop = true;
-                source.clip = type.Clips[0];
-                source.volume = 0.8f;
-                source.spatialBlend = 0f;
-                source.dopplerLevel = 0f;
-                if (SoundManager.i != null) source.outputAudioMixerGroup = SoundManager.i.MissileAlertMixer;
-                _alarms[type.SeekerType] = new Alarm { Clips = type.Clips, Alert = type.Alert, Source = source };
+                _alarms[type.SeekerType] = new Alarm { Clips = type.Clips, Alert = type.Alert };
             }
         }
 
         public override void Tick(HudContext context)
         {
             bool paused = GameplayUI.GameIsPaused;
-            foreach (Alarm alarm in _alarms.Values)
+            if (_alarmSource != null)
             {
-                if (paused && alarm.Source.isPlaying) alarm.Source.Pause();
-                else if (!paused && !alarm.Source.isPlaying && alarm.Source.time > 0f) alarm.Source.UnPause();
+                if (paused && _alarmSource.isPlaying) _alarmSource.Pause();
+                else if (!paused && !_alarmSource.isPlaying && _alarmSource.time > 0f) _alarmSource.UnPause();
             }
             if (paused || Time.time < _nextCheck) return;
             _nextCheck = Time.time + CheckInterval;
@@ -147,6 +157,7 @@ namespace PlayableVehicles
                 ThreatItem item = threat.Row.GetComponent<ThreatItem>();
                 threat.Text = item != null ? GameAccess.ThreatItemText(item) : threat.Row.GetComponentInChildren<Text>(true);
                 if (item != null) Object.Destroy(item);
+                if (threat.Text != null) threat.Text.alignment = TextAnchor.MiddleRight;
                 threat.Row.SetActive(true);
                 foreach (Graphic graphic in threat.Row.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
             }
@@ -161,10 +172,10 @@ namespace PlayableVehicles
             _threats.Add(threat);
             { DynamicMap single = SceneSingleton<DynamicMap>.i; if (single != null) single.FlagIncomingMissile(missile); }
 
-            if (_alarms.TryGetValue(SeekerType(missile), out Alarm alarm))
+            if (Time.unscaledTime >= _nextOneShotAt && _alarms.TryGetValue(SeekerType(missile), out Alarm alarm) && alarm.Alert != null)
             {
-                if (alarm.Alert != null) SoundManager.PlayInterfaceOneShot(alarm.Alert);
-                alarm.Source.time = 0f;
+                _nextOneShotAt = Time.unscaledTime + AlertOneShotCooldown;
+                SoundManager.PlayInterfaceOneShot(alarm.Alert);
             }
         }
 
@@ -177,29 +188,35 @@ namespace PlayableVehicles
 
         private void UpdateAlarms()
         {
-            foreach (KeyValuePair<string, Alarm> pair in _alarms)
+            if (_alarmSource == null) return;
+            AudioClip bestClip = null;
+            int bestIndex = int.MaxValue;
+            foreach (Threat threat in _threats)
             {
-                Alarm alarm = pair.Value;
-                int index = int.MaxValue;
-                foreach (Threat threat in _threats)
+                if (threat.Missile == null) continue;
+                if (!_alarms.TryGetValue(SeekerType(threat.Missile), out Alarm alarm) || alarm.Clips == null || alarm.Clips.Length == 0) continue;
+                int index = Mathf.Clamp((int)(threat.Missile.seekerMode - Missile.SeekerMode.activeLock), 0, alarm.Clips.Length - 1);
+                if (index < bestIndex)
                 {
-                    if (SeekerType(threat.Missile) != pair.Key) continue;
-                    index = Mathf.Min(index, (int)(threat.Missile.seekerMode - Missile.SeekerMode.activeLock));
+                    bestIndex = index;
+                    bestClip = alarm.Clips[index];
                 }
-                if (index == int.MaxValue)
-                {
-                    if (alarm.Source.isPlaying) alarm.Source.Stop();
-                    alarm.Source.time = 0f;
-                    continue;
-                }
-                AudioClip clip = alarm.Clips[Mathf.Clamp(index, 0, alarm.Clips.Length - 1)];
-                if (alarm.Source.clip != clip)
-                {
-                    alarm.Source.clip = clip;
-                    alarm.Source.time = 0f;
-                    alarm.Source.Play();
-                }
-                else if (!alarm.Source.isPlaying) alarm.Source.Play();
+            }
+            if (bestClip == null)
+            {
+                if (_alarmSource.isPlaying) _alarmSource.Stop();
+                _alarmSource.time = 0f;
+                return;
+            }
+            if (_alarmSource.clip != bestClip)
+            {
+                _alarmSource.clip = bestClip;
+                _alarmSource.time = 0f;
+                _alarmSource.Play();
+            }
+            else if (!_alarmSource.isPlaying)
+            {
+                _alarmSource.Play();
             }
         }
 
@@ -222,6 +239,8 @@ namespace PlayableVehicles
             if (camera == null || unit == null) return;
             Vector3 vehiclePosition = unit.transform.position;
             float y = 0f;
+            int shown = 0;
+            int hidden = 0;
             foreach (Threat threat in _threats)
             {
                 Missile missile = threat.Missile;
@@ -229,26 +248,46 @@ namespace PlayableVehicles
                 bool searching = missile.seekerMode == Missile.SeekerMode.activeSearch;
                 Color color = searching ? HudStyle.Warning : HudStyle.Alert + HudStyle.Normal * Mathf.Sin(Time.realtimeSinceStartup * 20f);
 
-                if (threat.Text != null)
+                if (threat.Row != null && threat.Text != null)
                 {
-                    float range = Vector3.Distance(vehiclePosition, missile.transform.position);
-                    string type = SeekerType(missile);
-                    long key = HudReadings.DistanceKey(range);
-                    if (threat.Line == null || key != threat.LineKey || type != threat.LineType)
+                    if (shown < MaxVisibleRows)
                     {
-                        threat.LineKey = key;
-                        threat.LineType = type;
-                        threat.Line = "Missile [" + type + "] " + UnitConverter.DistanceReading(range);
-                        threat.Text.text = threat.Line;
+                        if (!threat.Row.activeSelf) threat.Row.SetActive(true);
+                        float range = Vector3.Distance(vehiclePosition, missile.transform.position);
+                        string type = SeekerType(missile);
+                        long key = HudReadings.DistanceKey(range);
+                        if (threat.Line == null || key != threat.LineKey || type != threat.LineType)
+                        {
+                            threat.LineKey = key;
+                            threat.LineType = type;
+                            threat.Line = "Missile [" + type + "] " + UnitConverter.DistanceReading(range);
+                            threat.Text.text = threat.Line;
+                        }
+                        threat.Text.color = color;
+                        var row = (RectTransform)threat.Row.transform;
+                        row.anchorMin = row.anchorMax = new Vector2(1f, 1f);
+                        row.pivot = new Vector2(1f, 1f);
+                        row.anchoredPosition = new Vector2(0f, -y);
+                        y += Mathf.Max(row.rect.height, RowHeight);
+                        shown++;
                     }
-                    threat.Text.color = color;
-                    var row = (RectTransform)threat.Row.transform;
-                    row.anchorMin = row.anchorMax = new Vector2(0.5f, 1f);
-                    row.pivot = new Vector2(0.5f, 1f);
-                    row.anchoredPosition = new Vector2(0f, -y);
-                    y += Mathf.Max(row.rect.height, RowHeight);
+                    else
+                    {
+                        if (threat.Row.activeSelf) threat.Row.SetActive(false);
+                        hidden++;
+                    }
                 }
                 if (threat.Marker != null) PlaceMarker(threat.Marker, camera, missile.transform.position, color);
+            }
+            if (_overflowText != null)
+            {
+                bool showOverflow = hidden > 0;
+                if (_overflowText.gameObject.activeSelf != showOverflow) _overflowText.gameObject.SetActive(showOverflow);
+                if (showOverflow)
+                {
+                    _overflowText.text = "+" + hidden + " more";
+                    _overflowText.rectTransform.anchoredPosition = new Vector2(0f, -y);
+                }
             }
         }
 

@@ -12,10 +12,14 @@ namespace PlayableVehicles
 
         private static bool _pending;
         private static float _pendingSince;
+        private static PurchasePoint.PointKind _pendingPointKind;
+        private static uint _pendingPointId;
         private static bool _pendingDeploy;
         private static bool _late;
-        private static readonly Dictionary<VehicleShop.CooldownGroup, float> _cooldownUntil = new Dictionary<VehicleShop.CooldownGroup, float>();
-        private static float _shipCooldownUntil;
+        private static readonly Dictionary<(PurchasePoint.PointKind, uint, VehicleShop.CooldownGroup), float> _cooldownUntil =
+            new Dictionary<(PurchasePoint.PointKind, uint, VehicleShop.CooldownGroup), float>();
+        private static readonly Dictionary<(PurchasePoint.PointKind, uint), float> _shipCooldownUntil =
+            new Dictionary<(PurchasePoint.PointKind, uint), float>();
         private const float PossessTimeout = 5f;
         private static uint _possessId;
         private static bool _possessIsShip;
@@ -23,13 +27,20 @@ namespace PlayableVehicles
         private static bool _possessLate;
 
         public static bool Pending => _pending;
-        public static float CooldownRemaining(VehicleDefinition definition)
+        public static float CooldownRemaining(PurchasePoint point, VehicleDefinition definition)
         {
-            return definition != null && _cooldownUntil.TryGetValue(VehicleShop.Group(definition), out float until)
+            if (point == null || definition == null) return 0f;
+            return _cooldownUntil.TryGetValue((point.Kind, point.Id, VehicleShop.Group(definition)), out float until)
                 ? Mathf.Max(0f, until - Time.unscaledTime)
                 : 0f;
         }
-        public static float ShipCooldownRemaining() => Mathf.Max(0f, _shipCooldownUntil - Time.unscaledTime);
+        public static float ShipCooldownRemaining(PurchasePoint point)
+        {
+            if (point == null) return 0f;
+            return _shipCooldownUntil.TryGetValue((point.Kind, point.Id), out float until)
+                ? Mathf.Max(0f, until - Time.unscaledTime)
+                : 0f;
+        }
 
         public static void Request(PurchasePoint point, VehicleDefinition definition, bool deploy = false)
         {
@@ -41,7 +52,7 @@ namespace PlayableVehicles
             {
                 GameManager.GetLocalPlayer(out Player player);
                 VehicleShop.Result result = PurchaseServer.TryPurchase(player, point, definition, deploy, out GroundVehicle vehicle, out float wait);
-                OnResult(result, definition, wait, vehicle != null ? vehicle.persistentID.Id : 0u, deploy, false);
+                OnResult(point.Kind, point.Id, result, definition, wait, vehicle != null ? vehicle.persistentID.Id : 0u, deploy, false);
                 return;
             }
 
@@ -53,6 +64,8 @@ namespace PlayableVehicles
 
             _pending = true;
             _pendingSince = Time.unscaledTime;
+            _pendingPointKind = point.Kind;
+            _pendingPointId = point.Id;
             _pendingDeploy = deploy;
             _late = false;
             NetBridge.SendToServer(new PvPurchaseRequest { PointKind = point.Kind, PointId = point.Id, VehicleIndex = (ushort)index, Deploy = deploy }, Channel.Reliable);
@@ -89,11 +102,13 @@ namespace PlayableVehicles
         {
             bool late = _late || !_pending;
             bool deploy = _pendingDeploy;
+            PurchasePoint.PointKind kind = _pendingPointKind;
+            uint pointId = _pendingPointId;
             _pending = false;
             _pendingDeploy = false;
             _late = false;
             VehicleShop.TryGet(message.VehicleIndex, out VehicleDefinition definition);
-            OnResult(message.Result, definition, message.Wait, message.VehicleId, deploy, late);
+            OnResult(kind, pointId, message.Result, definition, message.Wait, message.VehicleId, deploy, late);
         }
 
         public static void RequestShip(PurchasePoint point, ShipDefinition definition, bool deploy = false)
@@ -106,7 +121,7 @@ namespace PlayableVehicles
             {
                 GameManager.GetLocalPlayer(out Player player);
                 VehicleShop.Result result = PurchaseServer.TryPurchaseShip(player, point, definition, out Ship ship, out float wait);
-                OnShipResult(result, definition, wait, ship != null ? ship.persistentID.Id : 0u, deploy, false);
+                OnShipResult(point.Kind, point.Id, result, definition, wait, ship != null ? ship.persistentID.Id : 0u, deploy, false);
                 return;
             }
 
@@ -118,6 +133,8 @@ namespace PlayableVehicles
 
             _pending = true;
             _pendingSince = Time.unscaledTime;
+            _pendingPointKind = point.Kind;
+            _pendingPointId = point.Id;
             _pendingDeploy = deploy;
             _late = false;
             NetBridge.SendToServer(new PvShipPurchaseRequest { AirbaseId = point.Id, ShipIndex = (ushort)index, Deploy = deploy }, Channel.Reliable);
@@ -127,11 +144,13 @@ namespace PlayableVehicles
         {
             bool late = _late || !_pending;
             bool deploy = _pendingDeploy;
+            PurchasePoint.PointKind kind = _pendingPointKind;
+            uint pointId = _pendingPointId;
             _pending = false;
             _pendingDeploy = false;
             _late = false;
             ShipShop.TryGet(message.ShipIndex, out ShipDefinition definition);
-            OnShipResult(message.Result, definition, message.Wait, message.ShipId, deploy, late);
+            OnShipResult(kind, pointId, message.Result, definition, message.Wait, message.ShipId, deploy, late);
         }
 
         public static void Tick()
@@ -162,19 +181,25 @@ namespace PlayableVehicles
             _pendingDeploy = false;
             _late = false;
             _cooldownUntil.Clear();
-            _shipCooldownUntil = 0f;
+            _shipCooldownUntil.Clear();
             _possessId = 0;
             _possessIsShip = false;
             _possessLate = false;
         }
 
-        private static void OnShipResult(VehicleShop.Result result, ShipDefinition definition, float wait, uint shipId, bool deploy, bool late)
+        private static void OnShipResult(PurchasePoint.PointKind kind, uint pointId, VehicleShop.Result result,
+            ShipDefinition definition, float wait, uint shipId, bool deploy, bool late)
         {
             if (result == VehicleShop.Result.Purchased || result == VehicleShop.Result.Cooldown)
             {
-                _shipCooldownUntil = Time.unscaledTime + wait;
+                _shipCooldownUntil[(kind, pointId)] = Time.unscaledTime + wait;
             }
-            if (result != VehicleShop.Result.Purchased) ModLog.Notify(ShipShop.Describe(result, definition));
+            if (result != VehicleShop.Result.Purchased)
+            {
+                string message = ShipShop.Describe(result, definition);
+                ModLog.Notify(message);
+                VehicleSelectionMenu.ShowNotice(message);
+            }
 
             if (!deploy) return;
             if (result == VehicleShop.Result.Purchased && shipId != 0)
@@ -185,19 +210,25 @@ namespace PlayableVehicles
                 _possessLate = late;
                 TryPossess();
             }
-            else if (!late)
+            else if (!late && !VehicleSelectionMenu.IsOpen)
             {
                 DeployFailed();
             }
         }
 
-        private static void OnResult(VehicleShop.Result result, VehicleDefinition definition, float wait, uint vehicleId, bool deploy, bool late)
+        private static void OnResult(PurchasePoint.PointKind kind, uint pointId, VehicleShop.Result result,
+            VehicleDefinition definition, float wait, uint vehicleId, bool deploy, bool late)
         {
             if ((result == VehicleShop.Result.Purchased || result == VehicleShop.Result.Cooldown) && definition != null)
             {
-                _cooldownUntil[VehicleShop.Group(definition)] = Time.unscaledTime + wait;
+                _cooldownUntil[(kind, pointId, VehicleShop.Group(definition))] = Time.unscaledTime + wait;
             }
-            if (result != VehicleShop.Result.Purchased) ModLog.Notify(VehicleShop.Describe(result, definition));
+            if (result != VehicleShop.Result.Purchased)
+            {
+                string message = VehicleShop.Describe(result, definition);
+                ModLog.Notify(message);
+                VehicleSelectionMenu.ShowNotice(message);
+            }
 
             if (!deploy) return;
             if (result == VehicleShop.Result.Purchased && vehicleId != 0)
@@ -208,7 +239,7 @@ namespace PlayableVehicles
                 _possessLate = late;
                 TryPossess();
             }
-            else if (!late)
+            else if (!late && !VehicleSelectionMenu.IsOpen)
             {
                 DeployFailed();
             }
@@ -228,12 +259,14 @@ namespace PlayableVehicles
                 {
                     _possessId = 0;
                     _possessIsShip = false;
+                    if (VehicleSelectionMenu.IsOpen) VehicleSelectionMenu.CloseForDeploy();
                     if (NetBridge.IsClientOnly) ShipClientLink.RequestEnter(ship);
                     else ShipSession.Enter(ship);
                 }
                 else if (!_possessIsShip && unit is GroundVehicle vehicle)
                 {
                     _possessId = 0;
+                    if (VehicleSelectionMenu.IsOpen) VehicleSelectionMenu.CloseForDeploy();
                     VehicleSession.EnterDeployed(vehicle);
                 }
             }

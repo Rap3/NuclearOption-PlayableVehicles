@@ -26,6 +26,7 @@ namespace PlayableVehicles
         public static ConfigEntry<bool> ShipAutoStop { get; private set; }
         public static ConfigEntry<float> NavalCooldown { get; private set; }
         public static ConfigEntry<KeyCode> ShipBridgeKey { get; private set; }
+        public static ConfigEntry<KeyCode> ShipDamageControlKey { get; private set; }
         public static ConfigEntry<bool> ShipCameraRoll { get; private set; }
         public static ConfigEntry<bool> ShipDynamicFov { get; private set; }
 
@@ -134,6 +135,8 @@ namespace PlayableVehicles
                     new AcceptableValueRange<float>(0f, 600f)));
             ShipBridgeKey = config.Bind("Ships", "BridgeCameraKey", KeyCode.C,
                 "Toggle bridge view camera while commanding a ship (also available in the ship radial menu)");
+            ShipDamageControlKey = config.Bind("Ships", "DamageControlKey", KeyCode.H,
+                "Cycle ship damage control mode (Off -> Pump -> Repair -> Both -> Off, also in ship radial menu)");
             ShipCameraRoll = config.Bind("Ships", "CameraRoll", true,
                 "Subtle horizon roll with ship turning and wave roll in third-person and bridge views");
             ShipDynamicFov = config.Bind("Ships", "DynamicFov", true,

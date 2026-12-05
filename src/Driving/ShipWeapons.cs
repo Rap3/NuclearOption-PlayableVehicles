@@ -199,7 +199,7 @@ namespace PlayableVehicles
                 HandleKeys(ship);
                 HandleTarget(ship);
             }
-            Lock.Validate(ship, true);
+            Lock.Validate(ship, !_remote);
             if (Selected < 0) return;
             Aim(ship);
             if (_clientDriver) return;

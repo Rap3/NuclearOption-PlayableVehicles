@@ -21,6 +21,7 @@ namespace PlayableVehicles
             Step("PointDefence", PointDefence.Reset);
             Step("ArtilleryAi", ArtilleryAi.Reset);
             Step("ShipSupplyRepair", ShipSupplyRepair.Reset);
+            Step("ShipDamageControl", ShipDamageControl.Reset);
             Step("FobSystem", FobSystem.Reset);
             Step("RadarLinkWatchdog", RadarLinkWatchdog.Reset);
             Step("VehicleSupply", VehicleSupply.Reset);

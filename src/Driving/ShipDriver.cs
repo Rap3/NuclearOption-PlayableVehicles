@@ -90,8 +90,13 @@ namespace PlayableVehicles
 
         private void Update()
         {
-            if (Mode != DriveMode.ClientDriver || Ship == null) return;
-            ShipClientLink.SendInput(Ship, this);
+            if (Ship == null || Ship.disabled) return;
+            if (Mode == DriveMode.ServerForClient)
+            {
+                Weapons.Tick(Ship);
+                return;
+            }
+            if (Mode == DriveMode.ClientDriver) ShipClientLink.SendInput(Ship, this);
         }
 
         private float ReadSteering()
