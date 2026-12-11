@@ -159,10 +159,13 @@ namespace PlayableVehicles
             }
             if (!GameManager.GetLocalHQ(out FactionHQ hq) || hq == null)
             {
-                ModLog.Notify("Join a faction to drive vehicles (you are spectating)");
-                return;
+                if (!VehicleAccess.AllowSpectatorNeutral || ship.NetworkHQ != null)
+                {
+                    ModLog.Notify("Join a faction to drive vehicles (you are spectating)");
+                    return;
+                }
             }
-            if (ship.NetworkHQ != null && ship.NetworkHQ != hq)
+            if (hq != null && ship.NetworkHQ != null && ship.NetworkHQ != hq)
             {
                 ModLog.Notify("This ship belongs to another faction");
                 return;
@@ -171,6 +174,11 @@ namespace PlayableVehicles
             {
                 string driverName = KillCredit.TryGetActiveDriver(ship, out Player busyBy) ? KillCredit.DisplayName(busyBy) : "another player";
                 ModLog.Notify(ship.unitName + " is already controlled by " + driverName);
+                return;
+            }
+            if (NetBridge.IsServer && GameManager.GetLocalPlayer(out Player localPlayer) && !VehicleAccess.CanDriveShip(localPlayer, ship, true))
+            {
+                ModLog.Notify(VehicleAccess.DeniedText);
                 return;
             }
             if (NetBridge.IsClientOnly)
@@ -190,6 +198,7 @@ namespace PlayableVehicles
         {
             if (!IsActive) return;
             bool wasClientDriver = _mode == ShipDriver.DriveMode.ClientDriver;
+            ProjectileCam.Stop();
             IsActive = false;
 
             Ship lostShip = Ship;
@@ -266,6 +275,7 @@ namespace PlayableVehicles
         {
             if (IsActive)
             {
+                ProjectileCam.Stop();
                 Ship lost = Ship;
                 if (lost != null)
                 {

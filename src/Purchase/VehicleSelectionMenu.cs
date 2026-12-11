@@ -364,6 +364,15 @@ namespace PlayableVehicles
             if (_sellMode) SyncSellEntries(player);
             foreach (Entry entry in _sellMode ? _sellEntries : _entries)
             {
+                if (!_sellMode)
+                {
+                    float price = UnitPrice(entry.Definition);
+                    if (!Mathf.Approximately(entry.Price, price))
+                    {
+                        entry.Price = price;
+                        if (entry.PriceText != null) entry.PriceText.text = UnitConverter.ValueReading(price);
+                    }
+                }
                 bool available = _sellMode ? entry.Vehicle != null && !entry.Vehicle.disabled : Availability(player, entry, out _) == null;
                 Color color = available ? Color.white : Color.grey;
                 bool active = entry == _selected;
@@ -903,7 +912,8 @@ namespace PlayableVehicles
             foreach ((Button button, int tabType) in _tabs) PaintTab(button, tabType == _tab);
             foreach (Entry entry in _entries)
             {
-                entry.Root.SetActive(_tab < 0 || UnitTypeIndex(entry.Definition) == _tab);
+                bool allowed = !VehicleAccess.IsBlacklisted(entry.Definition);
+                entry.Root.SetActive(allowed && (_tab < 0 || UnitTypeIndex(entry.Definition) == _tab));
             }
             if (_selected == null || !_selected.Root.activeSelf) Select(FirstVisible());
             RebuildLayout();
@@ -1546,14 +1556,14 @@ namespace PlayableVehicles
                 List<ShipDefinition> ships = ShipShop.Catalog;
                 for (int i = 0; ships != null && i < ships.Count; i++)
                 {
-                    if (ShipShop.TryGet(i, out ShipDefinition ship)) list.Add(ship);
+                    if (ShipShop.TryGet(i, out ShipDefinition ship) && !VehicleAccess.IsBlacklisted(ship)) list.Add(ship);
                 }
                 return list;
             }
             List<VehicleDefinition> catalog = VehicleShop.Catalog;
             for (int i = 0; catalog != null && i < catalog.Count; i++)
             {
-                if (VehicleShop.TryGet(i, out VehicleDefinition definition)) list.Add(definition);
+                if (VehicleShop.TryGet(i, out VehicleDefinition definition) && !VehicleAccess.IsBlacklisted(definition)) list.Add(definition);
             }
             return list;
         }

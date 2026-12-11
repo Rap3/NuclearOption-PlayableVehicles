@@ -86,7 +86,11 @@ namespace PlayableVehicles
 
         public static void SendInput(Building building, BuildingDriver driver)
         {
-            if (Time.unscaledTime < _nextInputTime) return;
+            float now = Time.unscaledTime;
+            NetworkFireInput input = driver.Weapons.NetworkInput;
+            if (InputGate.GameplayInputAllowed && InputGate.ActionDown(GameActions.Fire))
+                input.RecordPress(driver.Weapons.Selected, now);
+            if (now < _nextInputTime) return;
             _nextInputTime = Time.unscaledTime + InputInterval;
 
             BuildingWeapons w = driver.Weapons;
@@ -102,6 +106,8 @@ namespace PlayableVehicles
                 AimDirY = w.AimRayDir.y,
                 AimDirZ = w.AimRayDir.z,
                 Fire = InputGate.GameplayInputAllowed && InputGate.ActionHeld(GameActions.Fire),
+                FirePresses = input.Presses,
+                RecentPresses = input.RecentPresses(driver.Weapons.Selected, now),
                 Station = w.Selected >= 0 ? (byte)Mathf.Clamp(w.Selected, 0, 255) : (byte)255,
                 TurretMode = (byte)w.TurretMode,
                 LockId = locked != null ? locked.persistentID.Id : 0u,

@@ -23,13 +23,14 @@ namespace PlayableVehicles
         public const string NavLights = "Nav Lights";
         public const string LinkGuns = "Link Guns";
         public const string Brake = "Brake";
+        public const string ToggleEngine = "Toggle Engine";
     }
 
     internal static class InputGate
     {
         public static bool PauseMenuOpen => GameplayUI.GameIsPaused || !GameManager.flightControlsEnabled;
 
-        public static bool TextInputActive => NuclearOption.MissionEditorScripts.InputFieldChecker.InsideInputField
+        public static bool TextInputActive => VehicleRuleEditor.IsOpen || NuclearOption.MissionEditorScripts.InputFieldChecker.InsideInputField
             || CursorManager.GetFlag(CursorFlags.Chat | CursorFlags.Dialogue);
 
         public static bool GameplayInputAllowed => !PauseMenuOpen && !DynamicMap.mapMaximized && !TextInputActive

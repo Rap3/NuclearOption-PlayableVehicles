@@ -187,7 +187,15 @@ namespace PlayableVehicles
             vehicle = unit as GroundVehicle;
             if (vehicle == null) return PvReply.NotFound;
             if (vehicle.disabled) return PvReply.Destroyed;
-            if (player == null || vehicle.NetworkHQ == null || vehicle.NetworkHQ != player.HQ) return PvReply.WrongFaction;
+            if (player == null) return PvReply.WrongFaction;
+            if (player.HQ == null)
+            {
+                if (!ModConfig.AllowSpectatorNeutralVehicles.Value || vehicle.NetworkHQ != null) return PvReply.WrongFaction;
+            }
+            else if (vehicle.NetworkHQ == null || vehicle.NetworkHQ != player.HQ)
+            {
+                return PvReply.WrongFaction;
+            }
             if (ControlRegistry.IsControlled(vehicle)) return PvReply.Busy;
             if (vehicle.IsSlung()) return PvReply.Busy;
             if (!VehicleAccess.CanDrive(player, vehicle, false)) return PvReply.NotOwned;

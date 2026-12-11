@@ -8,7 +8,7 @@ namespace PlayableVehicles
     {
         private static bool Prefix()
         {
-            return !VehicleSession.AircraftHandsOff;
+            return !VehicleSession.AircraftHandsOff && !VehicleRuleEditor.IsOpen;
         }
     }
 
@@ -39,7 +39,7 @@ namespace PlayableVehicles
 
         private static bool Prefix(PilotPlayerState __instance)
         {
-            if (!VehicleSession.AircraftHandsOff) return true;
+            if (!VehicleSession.AircraftHandsOff && !VehicleRuleEditor.IsOpen) return true;
 
             try
             {

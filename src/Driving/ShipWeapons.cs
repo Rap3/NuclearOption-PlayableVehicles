@@ -77,7 +77,7 @@ namespace PlayableVehicles
         private bool _remote;
         private Vector3 _remoteAimPoint;
         private Vector3 _remoteAimDir;
-        private bool _remoteFireHeld;
+        internal NetworkFireInput NetworkInput { get; set; }
         private bool _clientDriver;
 
         public bool IsManual(Turret turret)
@@ -203,7 +203,7 @@ namespace PlayableVehicles
             if (Selected < 0) return;
             Aim(ship);
             if (_clientDriver) return;
-            bool fireHeld = _remote ? _remoteFireHeld : (InputGate.GameplayInputAllowed && InputGate.ActionHeld(GameActions.Fire));
+            bool fireHeld = _remote ? NetworkInput.Consume(Time.unscaledTime) : (InputGate.GameplayInputAllowed && InputGate.ActionHeld(GameActions.Fire));
             if (fireHeld) Fire(ship);
             else
             {
@@ -212,12 +212,12 @@ namespace PlayableVehicles
             }
         }
 
-        public void ApplyRemoteInput(Ship ship, int stationIndex, Unit lockTarget, Vector3 aimPoint, Vector3 aimDir, bool fire, byte turretMode)
+        public void ApplyRemoteInput(Ship ship, int stationIndex, Unit lockTarget, Vector3 aimPoint, Vector3 aimDir, bool fire, byte presses, byte recentPresses, byte turretMode)
         {
             _remote = true;
             _remoteAimPoint = aimPoint;
             _remoteAimDir = aimDir;
-            _remoteFireHeld = fire;
+            NetworkInput.Receive(fire, presses, recentPresses, stationIndex, Time.unscaledTime);
             if (turretMode <= (byte)Mode.Hold) TurretMode = (Mode)turretMode;
             if (Selected != stationIndex) Select(ship, stationIndex);
             if (lockTarget != null) Lock.Set(ship, lockTarget);
@@ -226,7 +226,6 @@ namespace PlayableVehicles
 
         public void SetRemote(bool remote)
         {
-            if (!remote) _remoteFireHeld = false;
             _remote = remote;
         }
 

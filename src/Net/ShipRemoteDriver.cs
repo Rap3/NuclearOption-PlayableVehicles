@@ -169,8 +169,17 @@ namespace PlayableVehicles
             ship = unit as Ship;
             if (ship == null) return PvReply.NotFound;
             if (ship.disabled) return PvReply.Destroyed;
-            if (player == null || ship.NetworkHQ == null || ship.NetworkHQ != player.HQ) return PvReply.WrongFaction;
+            if (player == null) return PvReply.WrongFaction;
+            if (player.HQ == null)
+            {
+                if (!ModConfig.AllowSpectatorNeutralVehicles.Value || ship.NetworkHQ != null) return PvReply.WrongFaction;
+            }
+            else if (ship.NetworkHQ == null || ship.NetworkHQ != player.HQ)
+            {
+                return PvReply.WrongFaction;
+            }
             if (ControlRegistry.IsControlled(ship) || KillCredit.TryGetActiveDriver(ship, out _)) return PvReply.Busy;
+            if (!VehicleAccess.CanDriveShip(player, ship, false)) return PvReply.NotOwned;
             return PvReply.Granted;
         }
 

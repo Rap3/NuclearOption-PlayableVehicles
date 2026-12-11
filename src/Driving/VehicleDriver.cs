@@ -232,7 +232,6 @@ namespace PlayableVehicles
             ControlRegistry.Remove(_vehicle);
             ControlRegistry.RemoveClientSimulated(_vehicle);
             ArtilleryAi.Resume(_vehicle);
-            if (_own is WheeledDrive parkDrive) parkDrive.ReleaseParkAnchor();
 
             if (_vehicle != null && !_vehicle.disabled && _vehicle.IsSlung())
             {
@@ -462,7 +461,7 @@ namespace PlayableVehicles
 
         private void EnsureDynamicBody()
         {
-            if (_rb.isKinematic && !(_own is WheeledDrive parkedDrive && parkedDrive.Parked)) _rb.isKinematic = false;
+            if (_rb.isKinematic) _rb.isKinematic = false;
             if (_rb.interpolation != RigidbodyInterpolation.Interpolate) _rb.interpolation = RigidbodyInterpolation.Interpolate;
         }
 
@@ -648,19 +647,36 @@ namespace PlayableVehicles
             VehicleSession.ExitWithMessage(_vehicle.unitName + " is on a helicopter sling: control released");
         }
 
+        public bool CruiseControl { get; private set; }
+
+        public void ToggleCruiseControl()
+        {
+            if (Static) return;
+            CruiseControl = !CruiseControl;
+            ModLog.Notify(CruiseControl ? "Cruise control: ON" : "Cruise control: OFF");
+        }
+
         private void ReadLocalInput()
         {
             if (!InputGate.GameplayInputAllowed)
             {
-                Throttle = 0f;
+                Throttle = CruiseControl ? 1f : 0f;
                 Steer = 0f;
                 Turrets.ClearFire();
                 return;
             }
 
+            if (!Static && InputGate.ActionClicked(GameActions.ToggleEngine)) ToggleCruiseControl();
+
             float deadZone = ModConfig.StickDeadZone.Value;
-            Throttle = Mathf.Clamp(InputGate.KeyAxis(ModConfig.ForwardKey.Value, ModConfig.ReverseKey.Value)
+            float manualThrottle = Mathf.Clamp(InputGate.KeyAxis(ModConfig.ForwardKey.Value, ModConfig.ReverseKey.Value)
                 + InputGate.JoystickAxis(GameActions.MoveLongitudinal, deadZone), -1f, 1f);
+            if (CruiseControl && (manualThrottle < -0.05f || InputGate.ActionHeld(GameActions.Brake)))
+            {
+                CruiseControl = false;
+                ModLog.Notify("Cruise control: OFF");
+            }
+            Throttle = CruiseControl && manualThrottle <= 0f ? 1f : manualThrottle;
             Steer = Mathf.Clamp(InputGate.KeyAxis(ModConfig.RightKey.Value, ModConfig.LeftKey.Value)
                 + InputGate.JoystickAxis(GameActions.MoveLateral, deadZone), -1f, 1f);
             Turrets.ReadLocalInput();

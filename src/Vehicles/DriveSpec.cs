@@ -104,6 +104,23 @@ namespace PlayableVehicles
             return Mathf.Clamp(load, 0f, maxLoad);
         }
 
+        public static float RestDampingRate(float dt) => (1f - Mathf.Exp(-10f * dt)) / dt;
+
+        public static Vector3 RestFriction(Vector3 normal, Vector3 relativeVelocity, Vector3 gravity, float supportedMass, float dampingRate, float dt, float limit, ref Vector3 deflection)
+        {
+            Vector3 slip = Vector3.ProjectOnPlane(relativeVelocity, normal);
+            deflection = Vector3.ProjectOnPlane(deflection, normal);
+            float stiffness = 0.25f * dampingRate * dampingRate;
+            Vector3 force = -supportedMass * (Vector3.ProjectOnPlane(gravity, normal) + dampingRate * slip + stiffness * deflection);
+            Vector3 trial = force - supportedMass * stiffness * dt * slip;
+            if (trial.sqrMagnitude <= limit * limit || trial.sqrMagnitude < force.sqrMagnitude)
+            {
+                deflection += dt * slip;
+                return trial;
+            }
+            return force;
+        }
+
         public static float Height(Transform vehicle, Rigidbody body, Vector3 point, float max, RaycastHit[] buffer)
         {
             int count = Physics.RaycastNonAlloc(point, Vector3.down, buffer, max, Mask, QueryTriggerInteraction.Ignore);

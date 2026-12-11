@@ -51,6 +51,8 @@ namespace PlayableVehicles
         public float AimDirZ;
         public bool HasAimHit;
         public bool Fire;
+        public byte FirePresses;
+        public byte RecentPresses;
         public byte Station;
         public byte TurretMode;
         public uint LockId;
@@ -128,6 +130,8 @@ namespace PlayableVehicles
         public float AimDirY;
         public float AimDirZ;
         public bool Fire;
+        public byte FirePresses;
+        public byte RecentPresses;
         public byte Station;
         public byte TurretMode;
         public uint LockId;
@@ -146,7 +150,7 @@ namespace PlayableVehicles
 
     internal static class PvProtocol
     {
-        public const byte Version = 16;
+        public const byte Version = 19;
         public const byte Legacy = 1;
         public const byte FirstVersioned = 2;
     }
@@ -296,6 +300,7 @@ namespace PlayableVehicles
 
     internal struct PvPurchaseRequest
     {
+        public uint RequestId;
         public PurchasePoint.PointKind PointKind;
         public uint PointId;
         public ushort VehicleIndex;
@@ -304,6 +309,7 @@ namespace PlayableVehicles
 
     internal struct PvPurchaseReply
     {
+        public uint RequestId;
         public VehicleShop.Result Result;
         public ushort VehicleIndex;
         public uint VehicleId;
@@ -312,6 +318,7 @@ namespace PlayableVehicles
 
     internal struct PvShipPurchaseRequest
     {
+        public uint RequestId;
         public uint AirbaseId;
         public ushort ShipIndex;
         public bool Deploy;
@@ -319,6 +326,7 @@ namespace PlayableVehicles
 
     internal struct PvShipPurchaseReply
     {
+        public uint RequestId;
         public VehicleShop.Result Result;
         public ushort ShipIndex;
         public uint ShipId;
@@ -342,6 +350,13 @@ namespace PlayableVehicles
     internal struct PvServerRules
     {
         public VehicleAccessMode Access;
+        public bool AllowSpectatorNeutral;
+        public bool AllowStaticEmplacements;
+        public int MaxVehiclesPerPlayer;
+        public string UnitBlacklist;
+        public string VehiclePriceOverrides;
+        public float VehiclePriceMultiplier;
+        public bool ApplyMultiplierToCustomPrices;
     }
 
     internal struct PvDeploy
@@ -422,6 +437,8 @@ namespace PlayableVehicles
                 w.WriteSingle(m.AimDirZ);
                 w.WriteBoolean(m.HasAimHit);
                 w.WriteBoolean(m.Fire);
+                w.WriteByte(m.FirePresses);
+                w.WriteByte(m.RecentPresses);
                 w.WriteByte(m.Station);
                 w.WriteByte(m.TurretMode);
                 w.WriteUInt32(m.LockId);
@@ -442,6 +459,8 @@ namespace PlayableVehicles
                 AimDirZ = r.ReadSingle(),
                 HasAimHit = r.ReadBoolean(),
                 Fire = r.ReadBoolean(),
+                FirePresses = r.ReadByte(),
+                RecentPresses = r.ReadByte(),
                 Station = r.ReadByte(),
                 TurretMode = r.ReadByte(),
                 LockId = r.ReadUInt32(),
@@ -656,6 +675,7 @@ namespace PlayableVehicles
 
             Writer<PvPurchaseRequest>.Write = (w, m) =>
             {
+                w.WriteUInt32(m.RequestId);
                 w.WriteByte((byte)m.PointKind);
                 w.WriteUInt32(m.PointId);
                 w.WriteUInt16(m.VehicleIndex);
@@ -663,6 +683,7 @@ namespace PlayableVehicles
             };
             Reader<PvPurchaseRequest>.Read = r => new PvPurchaseRequest
             {
+                RequestId = r.ReadUInt32(),
                 PointKind = (PurchasePoint.PointKind)r.ReadByte(),
                 PointId = r.ReadUInt32(),
                 VehicleIndex = r.ReadUInt16(),
@@ -697,6 +718,7 @@ namespace PlayableVehicles
 
             Writer<PvPurchaseReply>.Write = (w, m) =>
             {
+                w.WriteUInt32(m.RequestId);
                 w.WriteByte((byte)m.Result);
                 w.WriteUInt16(m.VehicleIndex);
                 w.WriteUInt32(m.VehicleId);
@@ -704,6 +726,7 @@ namespace PlayableVehicles
             };
             Reader<PvPurchaseReply>.Read = r => new PvPurchaseReply
             {
+                RequestId = r.ReadUInt32(),
                 Result = (VehicleShop.Result)r.ReadByte(),
                 VehicleIndex = r.ReadUInt16(),
                 VehicleId = r.ReadUInt32(),
@@ -712,12 +735,14 @@ namespace PlayableVehicles
 
             Writer<PvShipPurchaseRequest>.Write = (w, m) =>
             {
+                w.WriteUInt32(m.RequestId);
                 w.WriteUInt32(m.AirbaseId);
                 w.WriteUInt16(m.ShipIndex);
                 w.WriteBoolean(m.Deploy);
             };
             Reader<PvShipPurchaseRequest>.Read = r => new PvShipPurchaseRequest
             {
+                RequestId = r.ReadUInt32(),
                 AirbaseId = r.ReadUInt32(),
                 ShipIndex = r.ReadUInt16(),
                 Deploy = r.ReadBoolean(),
@@ -725,6 +750,7 @@ namespace PlayableVehicles
 
             Writer<PvShipPurchaseReply>.Write = (w, m) =>
             {
+                w.WriteUInt32(m.RequestId);
                 w.WriteByte((byte)m.Result);
                 w.WriteUInt16(m.ShipIndex);
                 w.WriteUInt32(m.ShipId);
@@ -732,14 +758,35 @@ namespace PlayableVehicles
             };
             Reader<PvShipPurchaseReply>.Read = r => new PvShipPurchaseReply
             {
+                RequestId = r.ReadUInt32(),
                 Result = (VehicleShop.Result)r.ReadByte(),
                 ShipIndex = r.ReadUInt16(),
                 ShipId = r.ReadUInt32(),
                 Wait = r.ReadSingle(),
             };
 
-            Writer<PvServerRules>.Write = (w, m) => w.WriteByte((byte)m.Access);
-            Reader<PvServerRules>.Read = r => new PvServerRules { Access = (VehicleAccessMode)r.ReadByte() };
+            Writer<PvServerRules>.Write = (w, m) =>
+            {
+                w.WriteByte((byte)m.Access);
+                w.WriteBoolean(m.AllowSpectatorNeutral);
+                w.WriteBoolean(m.AllowStaticEmplacements);
+                w.WriteInt32(m.MaxVehiclesPerPlayer);
+                w.WriteString(m.UnitBlacklist ?? "");
+                w.WriteString(m.VehiclePriceOverrides ?? "");
+                w.WriteSingle(m.VehiclePriceMultiplier);
+                w.WriteBoolean(m.ApplyMultiplierToCustomPrices);
+            };
+            Reader<PvServerRules>.Read = r => new PvServerRules
+            {
+                Access = (VehicleAccessMode)r.ReadByte(),
+                AllowSpectatorNeutral = r.ReadBoolean(),
+                AllowStaticEmplacements = r.ReadBoolean(),
+                MaxVehiclesPerPlayer = r.ReadInt32(),
+                UnitBlacklist = r.ReadString(),
+                VehiclePriceOverrides = r.ReadString(),
+                VehiclePriceMultiplier = r.ReadSingle(),
+                ApplyMultiplierToCustomPrices = r.ReadBoolean(),
+            };
 
             Writer<PvDeploy>.Write = (w, m) =>
             {
@@ -895,6 +942,8 @@ namespace PlayableVehicles
                 w.WriteSingle(m.AimDirY);
                 w.WriteSingle(m.AimDirZ);
                 w.WriteBoolean(m.Fire);
+                w.WriteByte(m.FirePresses);
+                w.WriteByte(m.RecentPresses);
                 w.WriteByte(m.Station);
                 w.WriteByte(m.TurretMode);
                 w.WriteUInt32(m.LockId);
@@ -911,6 +960,8 @@ namespace PlayableVehicles
                 AimDirY = r.ReadSingle(),
                 AimDirZ = r.ReadSingle(),
                 Fire = r.ReadBoolean(),
+                FirePresses = r.ReadByte(),
+                RecentPresses = r.ReadByte(),
                 Station = r.ReadByte(),
                 TurretMode = r.ReadByte(),
                 LockId = r.ReadUInt32(),

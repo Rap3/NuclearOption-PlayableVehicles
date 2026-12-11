@@ -10,7 +10,7 @@ namespace PlayableVehicles
     {
         public const string Guid = "PlayableVehicles";
         public const string Name = "Nuclear Option Playable Ground Vehicles";
-        public const string Version = "1.2.5";
+        public const string Version = "1.2.6";
 
         private Harmony _harmony;
         private bool _ready;
@@ -181,6 +181,12 @@ namespace PlayableVehicles
             catch (Exception) { }
         }
 
+        private void OnGUI()
+        {
+            if (!_ready) return;
+            VehicleRuleEditor.Draw();
+        }
+
         private void FixedUpdate()
         {
             if (_ready) _fixedTick.Run();
@@ -200,6 +206,8 @@ namespace PlayableVehicles
 
         private void OnDestroy()
         {
+            ProjectileCam.Reset();
+            VehicleRuleEditor.Close(false);
             if (_ready)
             {
                 try

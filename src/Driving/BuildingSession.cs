@@ -17,6 +17,7 @@ namespace PlayableVehicles
         {
             Building = building;
             Mode = mode;
+            Weapons.NetworkInput = new NetworkFireInput();
             Weapons.SetClientDriver(mode == DriveMode.ClientDriver);
             Weapons.SetRemote(mode == DriveMode.ServerForClient);
             if (building != null && building.weaponStations != null && building.weaponStations.Count > 0)
@@ -56,7 +57,7 @@ namespace PlayableVehicles
                 lockTarget = unit;
             }
             int station = input.Station == 255 ? -1 : input.Station;
-            Weapons.ApplyRemoteInput(Building, station, lockTarget, aimPoint, aimDir, input.Fire, input.TurretMode);
+            Weapons.ApplyRemoteInput(Building, station, lockTarget, aimPoint, aimDir, input.Fire, input.FirePresses, input.RecentPresses, input.TurretMode);
         }
 
         public static BuildingWeapons WeaponsFor(Unit unit)
@@ -104,6 +105,7 @@ namespace PlayableVehicles
 
         public static bool CanControl(Unit unit)
         {
+            if (!VehicleAccess.AllowStaticEmplacements) return false;
             if (!(unit is Building b) || b.disabled) return false;
             if (b.weaponStations == null || b.weaponStations.Count == 0) return false;
             for (int i = 0; i < b.weaponStations.Count; i++)
@@ -308,6 +310,7 @@ namespace PlayableVehicles
         private static void Cleanup(string reason, bool restoreScene)
         {
             Building b = Building;
+            ProjectileCam.Stop();
             IsActive = false;
             Building = null;
 

@@ -32,6 +32,13 @@ namespace PlayableVehicles
 
         public static ConfigEntry<VehicleAccessMode> VehicleAccess { get; private set; }
         public static ConfigEntry<bool> HostFollowsAccess { get; private set; }
+        public static ConfigEntry<bool> AllowSpectatorNeutralVehicles { get; private set; }
+        public static ConfigEntry<bool> AllowStaticEmplacements { get; private set; }
+        public static ConfigEntry<int> MaxVehiclesPerPlayer { get; private set; }
+        public static ConfigEntry<string> UnitBlacklist { get; private set; }
+        public static ConfigEntry<string> VehiclePriceOverrides { get; private set; }
+        public static ConfigEntry<float> VehiclePriceMultiplier { get; private set; }
+        public static ConfigEntry<bool> ApplyMultiplierToCustomPrices { get; private set; }
         public static ConfigEntry<bool> Enabled { get; private set; }
         public static ConfigEntry<float> CooldownLight { get; private set; }
         public static ConfigEntry<float> CooldownAirDefense { get; private set; }
@@ -152,6 +159,28 @@ namespace PlayableVehicles
                 "in by a player (helicopter sling, dropped from an aircraft) stay open to the whole faction");
             HostFollowsAccess = config.Bind("Server", "HostFollowsAccess", true,
                 "VehicleAccess also applies to the host (and in single player). false - the host may get into any vehicle of their faction");
+            AllowSpectatorNeutralVehicles = config.Bind("Server", "AllowSpectatorNeutralVehicles", false,
+                "Allow spectators (players without a faction) to drive neutral vehicles (NetworkHQ == null). Set by the host");
+            AllowStaticEmplacements = config.Bind("Server", "AllowStaticEmplacements", false,
+                "Allow players to take manual control of armed static buildings (bunkers, pillboxes, stationary AA/SAM towers). Does not affect towable trailers or cargo containers. Set by the host");
+            MaxVehiclesPerPlayer = config.Bind("Server", "MaxVehiclesPerPlayer", 6, new ConfigDescription(
+                "Maximum number of alive purchased vehicles and ships per player. Set by the host",
+                new AcceptableValueRange<int>(1, 200)));
+            UnitBlacklist = config.Bind("Server", "UnitBlacklist", "",
+                new ConfigDescription("Comma-separated unit IDs or names banned from purchase. Set by the host",
+                    null, VehicleRuleEditor.AvailabilityDrawer));
+            VehiclePriceOverrides = config.Bind("Server", "VehiclePriceOverrides", "",
+                new ConfigDescription("Custom purchase prices, e.g. MBT=15M, LightTruck1_AA=500k. Set by the host",
+                    null, VehicleRuleEditor.PricesDrawer));
+            VehiclePriceMultiplier = config.Bind("Server", "VehiclePriceMultiplier", 1f,
+                new ConfigDescription("Global vehicle and ship price multiplier. Set by the host",
+                    new AcceptableValueRange<float>(0.1f, 10f), VehicleRuleEditor.MultiplierDrawer));
+            ApplyMultiplierToCustomPrices = config.Bind("Server", "ApplyMultiplierToCustomPrices", false,
+                "Apply the global multiplier to individual purchase prices. Set by the host");
+            UnitBlacklist.SettingChanged += NetBridge.MarkServerRulesChanged;
+            VehiclePriceOverrides.SettingChanged += NetBridge.MarkServerRulesChanged;
+            VehiclePriceMultiplier.SettingChanged += NetBridge.MarkServerRulesChanged;
+            ApplyMultiplierToCustomPrices.SettingChanged += NetBridge.MarkServerRulesChanged;
 
             var cooldownRange = new AcceptableValueRange<float>(0f, 600f);
             CooldownLight = config.Bind("Server", "PurchaseCooldownLight", 10f, new ConfigDescription(

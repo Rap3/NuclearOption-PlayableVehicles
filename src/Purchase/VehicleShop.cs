@@ -28,6 +28,8 @@ namespace PlayableVehicles
             Rank,
             Warheads,
             NoSpace,
+            Blacklisted,
+            VehicleLimit,
             Sold,
             NotYours,
             TooFar,
@@ -82,11 +84,17 @@ namespace PlayableVehicles
             }
         }
 
-        public static float Price(VehicleDefinition definition)
+        public static float BasePrice(VehicleDefinition definition)
         {
             if (definition == null) return 0f;
             Unit unit = definition.unitPrefab != null ? definition.unitPrefab.GetComponent<Unit>() : null;
             return definition.value + SafeAmmoValue(unit).Total;
+        }
+
+        public static float Price(VehicleDefinition definition)
+        {
+            if (definition == null) return 0f;
+            return VehicleAccess.Price(definition, BasePrice(definition));
         }
 
         public static CooldownGroup Group(VehicleDefinition definition)
@@ -143,6 +151,7 @@ namespace PlayableVehicles
 
         public static Result Restriction(Player player, VehicleDefinition definition)
         {
+            if (VehicleAccess.IsBlacklisted(definition)) return Result.Blacklisted;
             Arsenal arsenal = GetArsenal(definition);
             MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
             if (mission == null || (!arsenal.Nuclear && !arsenal.Ballistic)) return Result.Purchased;
@@ -211,6 +220,8 @@ namespace PlayableVehicles
                     return string.Format("Minimum rank {0:F0} required", rank);
                 case Result.Warheads:
                     return string.Format("Not enough warheads ({0} needed)", arsenal.Warheads);
+                case Result.Blacklisted:
+                    return "Disabled by server blacklist";
                 default:
                     return "Unavailable";
             }
@@ -270,6 +281,8 @@ namespace PlayableVehicles
                 case Result.Occupied: return "Someone is in the vehicle";
                 case Result.Cooldown: return "Purchase is not available yet";
                 case Result.InsufficientFunds: return "Insufficient funds";
+                case Result.VehicleLimit: return "Vehicle limit reached (" + VehicleAccess.MaxVehiclesPerPlayer + ")";
+                case Result.Blacklisted:
                 case Result.Escalation:
                 case Result.Rank:
                 case Result.Warheads: return definition != null ? RestrictionText(result, definition) : "Not available yet";

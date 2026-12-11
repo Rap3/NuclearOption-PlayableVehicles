@@ -3,7 +3,7 @@ using HarmonyLib;
 
 namespace PlayableVehicles
 {
-    [OptionalPatch("supply reward for players' supply vehicles")]
+    [OptionalPatch("supply rewards and naval container damage-control resupply")]
     [HarmonyPatch(typeof(Rearmer), nameof(Rearmer.ProcessRearmRequest))]
     internal static class Rearmer_ProcessRearmRequest_Patch
     {
@@ -30,6 +30,17 @@ namespace PlayableVehicles
             catch (Exception e)
             {
                 Errors.Report(e);
+            }
+            if (__result && __0 is Ship ship)
+            {
+                try
+                {
+                    ShipDamageControl.RefillFromNavalContainer(__instance, ship);
+                }
+                catch (Exception e)
+                {
+                    Errors.Report(e);
+                }
             }
         }
     }

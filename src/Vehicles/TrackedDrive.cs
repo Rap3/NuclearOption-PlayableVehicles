@@ -115,7 +115,6 @@ namespace PlayableVehicles
         private const float LateralSlipScale = 0.25f;
         private const float EngineBrake = 0.3f;
         private const float ParkBrake = 0.6f;
-        private const float ParkDamping = 0.85f;
         private const float PivotYawRate = 0.69f;
         private const float PivotForceBoost = 1.05f;
         private const float MaxLateralAccel = 5.5f;
@@ -138,6 +137,7 @@ namespace PlayableVehicles
             public float Radius;
             public float Compression;
             public bool Contact;
+            public Vector3 RestDeflection;
             public Vector3 Point;
             public Vector3 Normal;
             public float Load;
@@ -331,7 +331,7 @@ namespace PlayableVehicles
                 if (_wheels[i].Contact) sideLoad[_wheels[i].Side] += _wheels[i].Load;
             }
             float totalLoad = sideLoad[0] + sideLoad[1];
-            Vector3 gFlat = Vector3.ProjectOnPlane(Physics.gravity, Vector3.up);
+            float restRate = GroundProbe.RestDampingRate(dt);
 
             int contacts = 0, paved = 0;
             int[] surfaceVotes = _surfaceVotes;
@@ -362,21 +362,17 @@ namespace PlayableVehicles
                 float fLat = 0f;
                 if (parked)
                 {
-                    Vector3 hold = -gFlat * (_mass * (totalLoad > 0f ? w.Load / totalLoad : 0f));
-                    fLong += Vector3.Dot(hold, fwd);
-                    fLat += Vector3.Dot(hold, side);
-                    fLong -= ParkDamping * maxStopPerWheel * vLong;
-                    fLat -= ParkDamping * maxStopPerWheel * vLat;
+                    float supportedMass = totalLoad > 0f ? _mass * w.Load / totalLoad : 0f;
+                    Vector3 friction = GroundProbe.RestFriction(normal, v, Physics.gravity, supportedMass, restRate, dt, limit, ref w.RestDeflection);
+                    fLong = Vector3.Dot(friction, fwd);
+                    fLat = Vector3.Dot(friction, side);
                 }
                 else
                 {
+                    w.RestDeflection = Vector3.zero;
                     fLong -= brake[w.Side] * limit * GroundProbe.Tanh(vLong / LongSlipScale);
                     fLat = -lateralGrip * grip.Mu * w.Load * GroundProbe.Tanh(vLat / LateralSlipScale);
-                }
-                fLong -= grip.Rolling * w.Load * GroundProbe.Tanh(vLong / 0.3f);
-
-                if (!parked)
-                {
+                    fLong -= grip.Rolling * w.Load * GroundProbe.Tanh(vLong / 0.3f);
                     float stopLong = maxStopPerWheel * Mathf.Abs(vLong);
                     float resist = fLong - drive[w.Side] * share;
                     if (Mathf.Abs(resist) > stopLong) fLong = drive[w.Side] * share + Mathf.Sign(resist) * stopLong;
@@ -392,7 +388,7 @@ namespace PlayableVehicles
                     fLat *= k;
                 }
 
-                _rb.AddForceAtPosition(up * w.Load + fwd * fLong + side * fLat, w.Point);
+                _rb.AddForceAtPosition(normal * w.Load + fwd * fLong + side * fLat, w.Point);
             }
 
             Contacts = contacts;
@@ -454,8 +450,10 @@ namespace PlayableVehicles
                 ref Wheel w = ref _wheels[i];
                 float previous = w.Compression;
                 bool hadContact = w.Contact;
+                if (!hadContact) w.RestDeflection = Vector3.zero;
                 w.Contact = false;
                 w.Load = 0f;
+                Rigidbody previousSupport = w.Support;
                 w.Support = null;
                 if (!GroundProbe.Cast(t, _rb, t.TransformPoint(w.Top), w.Radius, travel, _hits, out RaycastHit ground, out float distance))
                 {
@@ -470,6 +468,7 @@ namespace PlayableVehicles
                 w.Normal = ground.normal;
                 Rigidbody body = ground.collider.attachedRigidbody;
                 w.Support = body != null && body != _rb ? body : null;
+                if (w.Support != previousSupport) w.RestDeflection = Vector3.zero;
                 w.Surface = SurfaceMap.At(ground.point, ground.collider);
             }
         }

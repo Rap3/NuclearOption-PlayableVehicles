@@ -397,6 +397,7 @@ namespace PlayableVehicles
             }
 
             if (HasFireMissions(vehicle)) AddMain(templates, RadialMenuAction.ActionType.Radar, () => "Fire control computer", FireControlPanel.Toggle);
+            if (driver != null && !driver.Static) AddMain(templates, RadialMenuAction.ActionType.NavLights, () => driver.CruiseControl ? "Cruise control: ON" : "Cruise control: OFF", () => driver.ToggleCruiseControl());
             if (CanFlip(vehicle, driver)) AddMain(templates, RadialMenuAction.ActionType.NavLights, () => "Flip vehicle", () => FlipVehicle(vehicle));
             AddMain(templates, RadialMenuAction.ActionType.Nightvis, () => "Night vision", NightVision.Toggle);
         }

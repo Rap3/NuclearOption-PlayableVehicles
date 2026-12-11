@@ -26,10 +26,42 @@ namespace PlayableVehicles
         private static readonly Dictionary<GroundVehicle, Player> _buyers = new Dictionary<GroundVehicle, Player>();
         private static readonly Dictionary<GroundVehicle, ulong> _buyerKeys = new Dictionary<GroundVehicle, ulong>();
         private static readonly List<GroundVehicle> _deadBuyers = new List<GroundVehicle>();
+        private static readonly Dictionary<Ship, Player> _shipBuyers = new Dictionary<Ship, Player>();
+        private static readonly Dictionary<Ship, ulong> _shipBuyerKeys = new Dictionary<Ship, ulong>();
+        private static readonly List<Ship> _deadShipBuyers = new List<Ship>();
 
         public static bool TryGetBuyer(GroundVehicle vehicle, out Player buyer)
         {
             return _buyers.TryGetValue(vehicle, out buyer);
+        }
+
+        public static bool TryGetShipBuyer(Ship ship, out Player buyer)
+        {
+            return _shipBuyers.TryGetValue(ship, out buyer);
+        }
+
+        public static bool IsShipBuyer(Ship ship, Player player)
+        {
+            if (_shipBuyers.TryGetValue(ship, out Player buyer) && buyer == player) return true;
+            return _shipBuyerKeys.TryGetValue(ship, out ulong key) && key == PlayerKey(player);
+        }
+
+        public static int CountPlayerUnits(Player player)
+        {
+            if (player == null) return 0;
+            PruneBuyers();
+            PruneShipBuyers();
+            ulong key = PlayerKey(player);
+            int count = 0;
+            foreach (KeyValuePair<GroundVehicle, ulong> pair in _buyerKeys)
+            {
+                if (pair.Key != null && !pair.Key.disabled && pair.Value == key) count++;
+            }
+            foreach (KeyValuePair<Ship, ulong> pair in _shipBuyerKeys)
+            {
+                if (pair.Key != null && !pair.Key.disabled && pair.Value == key) count++;
+            }
+            return count;
         }
 
         public static void OnRequest(INetworkPlayer connection, PvPurchaseRequest message)
@@ -41,6 +73,7 @@ namespace PlayableVehicles
             VehicleShop.Result result = TryPurchase(player, point, definition, message.Deploy, out GroundVehicle vehicle, out float wait);
             connection.Send(new PvPurchaseReply
             {
+                RequestId = message.RequestId,
                 Result = result,
                 VehicleIndex = message.VehicleIndex,
                 VehicleId = vehicle != null ? vehicle.persistentID.Id : 0u,
@@ -57,6 +90,7 @@ namespace PlayableVehicles
             VehicleShop.Result result = TryPurchaseShip(player, point, definition, out Ship ship, out float wait);
             connection.Send(new PvShipPurchaseReply
             {
+                RequestId = message.RequestId,
                 Result = result,
                 ShipIndex = message.ShipIndex,
                 ShipId = ship != null ? ship.persistentID.Id : 0u,
@@ -73,6 +107,7 @@ namespace PlayableVehicles
 
             VehicleShop.Result result = ShipShop.Check(player, point, definition);
             if (result != VehicleShop.Result.Purchased) return result;
+            if (CountPlayerUnits(player) >= VehicleAccess.MaxVehiclesPerPlayer) return VehicleShop.Result.VehicleLimit;
 
             float now = Time.time;
             var key = (PlayerKey(player), point.Kind, point.Id);
@@ -96,6 +131,9 @@ namespace PlayableVehicles
             float cooldown = ModConfig.NavalCooldown != null ? ModConfig.NavalCooldown.Value : 30f;
             _nextShipPurchaseTime[key] = now + cooldown;
             wait = cooldown;
+            PruneShipBuyers();
+            _shipBuyers[ship] = player;
+            _shipBuyerKeys[ship] = PlayerKey(player);
 
             GameAccess.PlayerConvoyDonationMessage(player, definition.unitName);
             ModLog.Info("Ship purchase: " + player + " bought " + definition.unitName + " for " + UnitConverter.ValueReading(price) + " at " + point);
@@ -111,6 +149,7 @@ namespace PlayableVehicles
 
             VehicleShop.Result result = VehicleShop.Check(player, point, definition);
             if (result != VehicleShop.Result.Purchased) return result;
+            if (CountPlayerUnits(player) >= VehicleAccess.MaxVehiclesPerPlayer) return VehicleShop.Result.VehicleLimit;
 
             float now = Time.time;
             var cooldownKey = (PlayerKey(player), point.Kind, point.Id, VehicleShop.Group(definition));
@@ -195,7 +234,7 @@ namespace PlayableVehicles
             return VehicleShop.Result.Sold;
         }
 
-        private static bool IsBuyer(GroundVehicle vehicle, Player player)
+        public static bool IsBuyer(GroundVehicle vehicle, Player player)
         {
             if (_buyers.TryGetValue(vehicle, out Player buyer) && buyer == player) return true;
             return _buyerKeys.TryGetValue(vehicle, out ulong key) && key == PlayerKey(player);
@@ -300,7 +339,11 @@ namespace PlayableVehicles
         {
             Spawner spawner = NetworkSceneSingleton<Spawner>.i;
             if (spawner == null || hq == null || definition == null || definition.unitPrefab == null) return null;
-            return spawner.SpawnShip(definition.unitPrefab, position.ToGlobalPosition(), rotation, hq, null, 1f, true);
+            Vector3 spawnPosition = position + Vector3.up * definition.spawnOffset.y;
+            string uniqueName = definition.unitPrefab.TryGetComponent<Airbase>(out _)
+                ? "PV-Ship-" + System.Guid.NewGuid().ToString("N")
+                : null;
+            return spawner.SpawnShip(definition.unitPrefab, spawnPosition.ToGlobalPosition(), rotation, hq, uniqueName, 1f, true);
         }
 
         private static void PruneBuyers()
@@ -317,6 +360,20 @@ namespace PlayableVehicles
             }
         }
 
+        private static void PruneShipBuyers()
+        {
+            _deadShipBuyers.Clear();
+            foreach (Ship ship in _shipBuyers.Keys)
+            {
+                if (ship == null || ship.disabled) _deadShipBuyers.Add(ship);
+            }
+            foreach (Ship ship in _deadShipBuyers)
+            {
+                _shipBuyers.Remove(ship);
+                _shipBuyerKeys.Remove(ship);
+            }
+        }
+
         public static void Reset()
         {
             _nextPurchaseTime.Clear();
@@ -324,6 +381,8 @@ namespace PlayableVehicles
             _gates.Clear();
             _buyers.Clear();
             _buyerKeys.Clear();
+            _shipBuyers.Clear();
+            _shipBuyerKeys.Clear();
         }
     }
 }

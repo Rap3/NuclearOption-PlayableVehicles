@@ -58,10 +58,20 @@ namespace PlayableVehicles
             _shake.Add(lowFreqShake, highFreqShake);
         }
 
+        internal static VehicleCamera ActiveView
+        {
+            get
+            {
+                if (ShipSession.IsActive) return ShipSession.Camera;
+                if (BuildingSession.IsActive) return BuildingSession.Camera;
+                return VehicleSession.IsActive ? VehicleSession.ViewCamera : null;
+            }
+        }
+
         public static Ray ViewRay(Camera camera)
         {
-            VehicleCamera view = VehicleSession.ViewCamera ?? ShipSession.Camera ?? BuildingSession.Camera;
-            if ((VehicleSession.IsActive || ShipSession.IsActive || BuildingSession.IsActive) && view != null && view.HasAimRay) return view.AimRay;
+            VehicleCamera view = ActiveView;
+            if (view != null && view.HasAimRay) return view.AimRay;
             return camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         }
 

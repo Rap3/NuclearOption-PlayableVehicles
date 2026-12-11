@@ -22,7 +22,7 @@ namespace PlayableVehicles
         private readonly TargetLock _lock = new TargetLock();
         private bool _clientDriver;
         private bool _remote;
-        private bool _remoteFireHeld;
+        internal NetworkFireInput NetworkInput { get; set; }
         private Vector3 _remoteAimPoint;
         private Vector3 _remoteAimDir = Vector3.forward;
         private bool _firingNow;
@@ -81,7 +81,6 @@ namespace PlayableVehicles
 
         public void SetRemote(bool remote)
         {
-            if (!remote) _remoteFireHeld = false;
             _remote = remote;
         }
 
@@ -134,12 +133,12 @@ namespace PlayableVehicles
             Selected = index;
         }
 
-        public void ApplyRemoteInput(Building b, int stationIndex, Unit lockTarget, Vector3 aimPoint, Vector3 aimDir, bool fire, byte turretMode)
+        public void ApplyRemoteInput(Building b, int stationIndex, Unit lockTarget, Vector3 aimPoint, Vector3 aimDir, bool fire, byte presses, byte recentPresses, byte turretMode)
         {
             _remote = true;
             _remoteAimPoint = aimPoint;
             _remoteAimDir = aimDir;
-            _remoteFireHeld = fire;
+            NetworkInput.Receive(fire, presses, recentPresses, stationIndex, Time.unscaledTime);
             SetTurretMode(turretMode);
             if (Selected != stationIndex) Select(b, stationIndex);
             if (lockTarget != null) _lock.Set(b, lockTarget);
@@ -188,7 +187,7 @@ namespace PlayableVehicles
             AimRayDir = _remoteAimDir;
             _lock.Validate(b, true);
             UpdateAimWorld(b);
-            if (_remoteFireHeld) TryFire(b);
+            if (NetworkInput.Consume(Time.unscaledTime)) TryFire(b);
         }
 
         public void FixedAim(Building b)
@@ -209,7 +208,6 @@ namespace PlayableVehicles
         {
             _lock.Clear();
             _firingNow = false;
-            _remoteFireHeld = false;
             _remote = false;
             Selected = -1;
             SelectedMaxRange = 0f;

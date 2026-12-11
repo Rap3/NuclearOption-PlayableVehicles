@@ -127,17 +127,12 @@ namespace PlayableVehicles
         private const float LongSlipScale = 0.25f;
         private const float LateralSlipScale = 0.25f;
         private const float PeakSlipTan = 0.14f;
-        private const float ParkDamping = 0.85f;
         private const float EngineBrake = 0.15f;
         private const float ParkBrake = 0.8f;
-        private const float ParkHoldSpeed = 1.5f;
-        private const float ParkMaxSlope = 25f;
         private const float SpeedLimitBand = 1.5f;
         private const float LimitBrakeMargin = 0.5f;
 
         private const float ParkSpeed = 2.5f;
-        private ParkAnchor _parkAnchor;
-        private const float ParkHoldMu = 0.9f;
         private const float SteerRate = 1.5f;
         private const float SteerFadeSpeed = 14f;
         private const float MaxLateralAccel = 6.5f;
@@ -154,6 +149,8 @@ namespace PlayableVehicles
             public Vector3 Top;
             public float Compression;
             public bool Contact;
+            public Vector3 RelativeVelocity;
+            public Vector3 RestDeflection;
             public Vector3 Point;
             public Vector3 Normal;
             public float Load;
@@ -350,13 +347,6 @@ namespace PlayableVehicles
 
         private const float TowedCoMHeight = 1.0f;
 
-        public bool Parked => _parkAnchor != null && _parkAnchor.Active;
-
-        public void ReleaseParkAnchor()
-        {
-            if (_parkAnchor != null) _parkAnchor.Active = false;
-        }
-
         public void SetPayload(float mass)
         {
             if (_towed || _spec == null) return;
@@ -448,23 +438,21 @@ namespace PlayableVehicles
             _steerAngle = Mathf.MoveTowards(_steerAngle, steer * maxAngle, SteerRate * dt);
             SetWheelAngles();
 
-        bool parked = !_towed && Mathf.Abs(throttle) < 0.05f && Mathf.Abs(Speed) < ParkSpeed;
-            if (_vehicle != null)
+            float totalLoad = 0f;
+            float relativeSpeedSum = 0f;
+            int touching = 0;
+            for (int i = 0; i < _wheels.Length; i++)
             {
-                if (_parkAnchor == null) _parkAnchor = _vehicle.gameObject.AddComponent<ParkAnchor>();
-                _parkAnchor.Body = _rb;
-                bool deployed = VehicleDeploy.CanDeploy(_vehicle) && VehicleDeploy.IsDeployed(_vehicle);
-                float parkSlope = 0f;
-                if (_wheels != null)
-                {
-                    for (int wi = 0; wi < _wheels.Length; wi++)
-                    {
-                        if (!_wheels[wi].Contact) continue;
-                        parkSlope = Mathf.Max(parkSlope, Vector3.Angle(Vector3.up, _wheels[wi].Normal));
-                    }
-                }
-                _parkAnchor.Active = parked && !deployed && parkSlope <= ParkMaxSlope;
+                ref Wheel wheel = ref _wheels[i];
+                if (!wheel.Contact || wheel.Load <= 0f) continue;
+                totalLoad += wheel.Load;
+                wheel.RelativeVelocity = _rb.GetPointVelocity(wheel.Point);
+                if (wheel.Support != null) wheel.RelativeVelocity -= wheel.Support.GetPointVelocity(wheel.Point);
+                relativeSpeedSum += wheel.Load * Vector3.ProjectOnPlane(wheel.RelativeVelocity, wheel.Normal).magnitude;
+                touching++;
             }
+            bool parked = !_towed && Mathf.Abs(throttle) < 0.05f && totalLoad > 0f
+                && relativeSpeedSum < ParkSpeed * totalLoad;
             float demand = Mathf.Abs(throttle);
             if (!_towed) _engine.Update(throttle, false, demand, Speed);
 
@@ -509,23 +497,15 @@ namespace PlayableVehicles
             }
             Brake = brake;
 
-            float totalLoad = 0f;
-            int touching = 0;
-            for (int i = 0; i < _wheels.Length; i++)
-            {
-                if (!_wheels[i].Contact) continue;
-                totalLoad += _wheels[i].Load;
-                touching++;
-            }
-
             int paved = 0;
             int[] surfaceVotes = new int[6];
             float maxStopPerWheel = _mass / Mathf.Max(1, touching) / dt;
             Vector3 up = t.up;
+            float restRate = GroundProbe.RestDampingRate(dt);
             for (int i = 0; i < _wheels.Length; i++)
             {
                 ref Wheel w = ref _wheels[i];
-                if (!w.Contact) continue;
+                if (!w.Contact || w.Load <= 0f) { w.RestDeflection = Vector3.zero; continue; }
                 surfaceVotes[(int)w.Surface]++;
                 if (w.Surface == Surface.Paved) paved++;
 
@@ -533,8 +513,7 @@ namespace PlayableVehicles
                 Vector3 heading = Quaternion.AngleAxis(w.Steer * Mathf.Rad2Deg, up) * forward;
                 Vector3 fwd = Vector3.ProjectOnPlane(heading, normal).normalized;
                 Vector3 side = Vector3.Cross(normal, fwd);
-                Vector3 pv = _rb.GetPointVelocity(w.Point);
-                if (w.Support != null) pv -= w.Support.GetPointVelocity(w.Point);
+                Vector3 pv = w.RelativeVelocity;
                 float vLong = Vector3.Dot(pv, fwd);
                 float vLat = Vector3.Dot(pv, side);
 
@@ -549,24 +528,16 @@ namespace PlayableVehicles
                 float fLat = 0f;
                 if (parked)
                 {
-                    Vector3 slopeDown = Physics.gravity - Vector3.Dot(Physics.gravity, normal) * normal;
-                    Vector3 hold = -slopeDown * (_mass * share);
-                    float maxHold = ParkHoldMu * w.Load;
-                    if (hold.sqrMagnitude > maxHold * maxHold) hold = hold.normalized * maxHold;
-                    fLong += Vector3.Dot(hold, fwd);
-                    fLat += Vector3.Dot(hold, side);
-                    fLong -= ParkDamping * maxStopPerWheel * vLong;
-                    fLat -= ParkDamping * maxStopPerWheel * vLat;
+                    Vector3 friction = GroundProbe.RestFriction(normal, pv, Physics.gravity, _mass * share, restRate, dt, limit, ref w.RestDeflection);
+                    fLong = Vector3.Dot(friction, fwd);
+                    fLat = Vector3.Dot(friction, side);
                 }
                 else
                 {
+                    w.RestDeflection = Vector3.zero;
                     fLong -= brake * limit * GroundProbe.Tanh(vLong / LongSlipScale);
                     fLat = -mu * w.Load * GroundProbe.Tanh(vLat / Mathf.Max(LateralSlipScale, Mathf.Abs(vLong) * PeakSlipTan));
-                }
-                fLong -= rolling * w.Load * GroundProbe.Tanh(vLong / 0.3f);
-
-                if (!parked)
-                {
+                    fLong -= rolling * w.Load * GroundProbe.Tanh(vLong / 0.3f);
                     float stopLong = maxStopPerWheel * Mathf.Abs(vLong);
                     float resist = fLong - own;
                     if (Mathf.Abs(resist) > stopLong) fLong = own + Mathf.Sign(resist) * stopLong;
@@ -595,12 +566,6 @@ namespace PlayableVehicles
             }
             Surface = (Surface)best;
             RadarAlt = Grounded ? 0f : GroundProbe.Height(t, _rb, t.TransformPoint(new Vector3(0f, _spec.WheelBottomY, 0f)), 200f, _hits);
-            if (parked && _rb != null)
-            {
-                Vector3 parkedVelocity = _rb.velocity;
-                Vector3 creep = Vector3.ProjectOnPlane(parkedVelocity, Vector3.up);
-                if (creep.sqrMagnitude < ParkHoldSpeed * ParkHoldSpeed) _rb.velocity = parkedVelocity - creep;
-            }
             EmitContactDust();
             StabilizeRoll();
         }
@@ -675,8 +640,10 @@ namespace PlayableVehicles
                 ref Wheel w = ref _wheels[i];
                 float previous = w.Compression;
                 bool hadContact = w.Contact;
+                if (!hadContact) w.RestDeflection = Vector3.zero;
                 w.Contact = false;
                 w.Load = 0f;
+                Rigidbody previousSupport = w.Support;
                 w.Support = null;
                 if (!GroundProbe.Cast(t, _rb, t.TransformPoint(w.Top), _spec.WheelRadius, travel, _hits, out RaycastHit ground, out float distance, _probeIgnore))
                 {
@@ -691,6 +658,7 @@ namespace PlayableVehicles
                 w.Normal = ground.normal;
                 Rigidbody body = ground.collider.attachedRigidbody;
                 w.Support = body != null && body != _rb ? body : null;
+                if (w.Support != previousSupport) w.RestDeflection = Vector3.zero;
                 w.Surface = SurfaceMap.At(ground.point, ground.collider);
             }
 
@@ -702,32 +670,6 @@ namespace PlayableVehicles
                 float force = AntiRoll * 0.5f * (l.Spring + r.Spring) * (Mathf.Min(l.Compression, travel) - Mathf.Min(r.Compression, travel));
                 l.Load = Mathf.Clamp(l.Load + force, 0f, l.MaxLoad);
                 r.Load = Mathf.Clamp(r.Load - force, 0f, r.MaxLoad);
-            }
-        }
-    }
-
-    internal sealed class ParkAnchor : MonoBehaviour
-    {
-        public Rigidbody Body;
-        public bool Active;
-
-        private bool _frozen;
-
-        private void FixedUpdate()
-        {
-            if (Body == null) return;
-            if (Active)
-            {
-                if (_frozen) return;
-                Body.velocity = Vector3.zero;
-                Body.angularVelocity = Vector3.zero;
-                Body.isKinematic = true;
-                _frozen = true;
-            }
-            else if (_frozen)
-            {
-                Body.isKinematic = false;
-                _frozen = false;
             }
         }
     }

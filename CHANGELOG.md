@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.2.6 (Pre-release)
+
+### Ships and aircraft
+
+- Purchased ships now spawn at the water surface. This fixes the OTB-31 landing craft sinking immediately after purchase.
+- Fixed a multiplayer issue that prevented players from spawning aircraft on the flight deck of a ship purchased by another player.
+- Naval supply containers now restore **10 percentage points** of a ship's damage-control reserve with each successful ammunition resupply, up to 100%.
+
+### Projectile Camera
+
+- Fixed camera support for ships and static emplacements. On ships, the camera waits for the selected weapon group even while AI turrets are firing. If multiple groups use the same missile type and the launch source is ambiguous, the camera keeps waiting.
+
+### Ground vehicles and damage
+
+- Fixed wheeled and tracked vehicles slowly rolling or sliding down gentle slopes.
+- Added ground vehicle cruise control. Toggle it from the radial menu or with the engine-toggle binding. Braking or applying reverse throttle cancels it.
+- Fixed self-damage from direct hits, splash, and shrapnel on player-controlled ground vehicles and ships. The fix also covers internal module damage when zonal armor is enabled.
+- Fixed air-defense fire control rejecting low-flying aircraft and missiles as ground targets.
+
+### Multiplayer
+
+- Quick trigger taps on ships and static emplacements are carried across input updates so they can survive a dropped packet. The host expires stale fire input and clears stale ship steering.
+- Fixed delayed shop replies being applied to a newer vehicle or ship purchase request.
+- Reduced repeated ammunition calculations on the host.
+
+### Server settings
+
+- Hosts can override purchase prices, block individual units from purchase, and set a combined limit for purchased vehicles and ships. The default is 6 active units per player.
+- Hosts can allow spectators to drive neutral vehicles and apply the `OwnVehicles` access rule to ships.
+- ConfigurationManager (F1) now offers editors for vehicle availability, individual prices, and the global price multiplier. The multiplier ranges from **0.1× to 10×**, defaults to **1×**, and can optionally apply to custom prices. All settings are also available in the host's `.cfg` file.
+- **Static emplacement control is disabled by default.** Set `AllowStaticEmplacements = true` in the host config to let players operate bunkers, stationary AA, and other armed emplacements.
+
+**Multiplayer compatibility:** This release uses network protocol 19. Update the host and all clients running PlayableVehiclesMod to the same version.
+
 ## 1.2.5
 
 - **Ship Damage Control.** Added manual damage control (`H` / ship radial menu) cycling `Off -> Pump -> Repair -> Both (60% speed) -> Off`, with a displacement-scaled DC pool (`1.5×` total displacement), resupply within 300 m of an **Atlas Class** (`Aryx_SupplyShip1`), and HUD timers/pool readout synced to multiplayer clients.

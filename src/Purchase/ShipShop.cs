@@ -54,11 +54,17 @@ namespace PlayableVehicles
             return catalog != null ? catalog.IndexOf(definition) : -1;
         }
 
-        public static float Price(ShipDefinition definition)
+        public static float BasePrice(ShipDefinition definition)
         {
             if (definition == null) return 0f;
             Unit unit = definition.unitPrefab != null ? definition.unitPrefab.GetComponent<Unit>() : null;
             return definition.value + VehicleShop.SafeAmmoValue(unit).Total;
+        }
+
+        public static float Price(ShipDefinition definition)
+        {
+            if (definition == null) return 0f;
+            return VehicleAccess.Price(definition, BasePrice(definition));
         }
 
         public static bool IsNavalBase(Airbase airbase, FactionHQ hq)
@@ -152,6 +158,7 @@ namespace PlayableVehicles
 
         public static VehicleShop.Result Restriction(Player player, ShipDefinition definition)
         {
+            if (VehicleAccess.IsBlacklisted(definition)) return VehicleShop.Result.Blacklisted;
             VehicleShop.Arsenal arsenal = GetArsenal(definition);
             MissionManager mission = NetworkSceneSingleton<MissionManager>.i;
             if (mission == null || (!arsenal.Nuclear && !arsenal.Ballistic)) return VehicleShop.Result.Purchased;
@@ -212,6 +219,8 @@ namespace PlayableVehicles
                     return string.Format("Minimum rank {0:F0} required", rank);
                 case VehicleShop.Result.Warheads:
                     return string.Format("Not enough warheads ({0} needed)", arsenal.Warheads);
+                case VehicleShop.Result.Blacklisted:
+                    return "Disabled by server blacklist";
                 default:
                     return "Unavailable";
             }
@@ -256,6 +265,8 @@ namespace PlayableVehicles
                 case VehicleShop.Result.NoSpace: return "No clear deep water near this base";
                 case VehicleShop.Result.Cooldown: return "Ship purchase is not available yet";
                 case VehicleShop.Result.InsufficientFunds: return "Insufficient funds";
+                case VehicleShop.Result.VehicleLimit: return "Vehicle limit reached (" + VehicleAccess.MaxVehiclesPerPlayer + ")";
+                case VehicleShop.Result.Blacklisted:
                 case VehicleShop.Result.Escalation:
                 case VehicleShop.Result.Rank:
                 case VehicleShop.Result.Warheads: return definition != null ? RestrictionText(result, definition) : "Not available yet";

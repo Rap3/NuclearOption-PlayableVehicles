@@ -42,6 +42,12 @@ namespace PlayableVehicles
         }
 
         public static bool HasModClients => _modClients.Count > 0;
+        private static bool _serverRulesChanged;
+
+        public static void MarkServerRulesChanged(System.Object sender, System.EventArgs args)
+        {
+            _serverRulesChanged = true;
+        }
 
         public static void Tick()
         {
@@ -49,6 +55,11 @@ namespace PlayableVehicles
             if (manager != null && manager == _hooked)
             {
                 TickRequireMod();
+                if (_serverRulesChanged)
+                {
+                    _serverRulesChanged = false;
+                    if (IsServer && HasModClients) SendToModClients(CurrentServerRules(), Channel.Reliable);
+                }
                 return;
             }
             if (manager == null) return;
@@ -122,7 +133,22 @@ namespace PlayableVehicles
 
             _modClients.Add(connection);
             ModLog.Info("Multiplayer: " + connection + " has PlayableVehicles protocol " + message.Version);
-            connection.Send(new PvServerRules { Access = VehicleAccess.Mode }, Channel.Reliable);
+            connection.Send(CurrentServerRules(), Channel.Reliable);
+        }
+
+        private static PvServerRules CurrentServerRules()
+        {
+            return new PvServerRules
+            {
+                Access = VehicleAccess.Mode,
+                AllowSpectatorNeutral = ModConfig.AllowSpectatorNeutralVehicles.Value,
+                AllowStaticEmplacements = ModConfig.AllowStaticEmplacements.Value,
+                MaxVehiclesPerPlayer = ModConfig.MaxVehiclesPerPlayer.Value,
+                UnitBlacklist = ModConfig.UnitBlacklist.Value ?? "",
+                VehiclePriceOverrides = ModConfig.VehiclePriceOverrides.Value ?? "",
+                VehiclePriceMultiplier = ModConfig.VehiclePriceMultiplier.Value,
+                ApplyMultiplierToCustomPrices = ModConfig.ApplyMultiplierToCustomPrices.Value,
+            };
         }
 
         private static void OnServerAuthenticated(INetworkPlayer connection)

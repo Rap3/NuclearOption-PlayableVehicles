@@ -145,7 +145,8 @@ namespace PlayableVehicles
             }
 
             solution.Range = toTarget.magnitude;
-            if (!(target is Aircraft || target is Missile) || target.radarAlt < Mathf.Max(req.minAltitude, 1f))
+            if (!(target is Aircraft || target is Missile)
+                || (target is Aircraft && target.radarAlt < 0.5f && target.speed < 2.5f))
             {
                 solution.Status = ArtillerySolver.Status.NotAirborne;
                 return solution;

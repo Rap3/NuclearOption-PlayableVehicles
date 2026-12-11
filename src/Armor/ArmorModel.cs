@@ -114,6 +114,7 @@ namespace PlayableVehicles
 
         public static void Hit(UnitPart part, RaycastHit hit, Vector3 velocity, float muzzleVelocity, float pierceDamage, bool jet, PersistentID dealer)
         {
+            if (SelfDamage.IsOwnDamage(part.parentUnit, dealer)) return;
             VehicleArmor armor = Get(part.parentUnit);
             if (armor == null || armor.Finished) return;
 

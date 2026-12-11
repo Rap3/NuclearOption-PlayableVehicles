@@ -86,7 +86,11 @@ namespace PlayableVehicles
 
         public static void SendInput(Ship ship, ShipDriver driver)
         {
-            if (Time.unscaledTime < _nextInputTime) return;
+            float now = Time.unscaledTime;
+            NetworkFireInput input = driver.Weapons.NetworkInput;
+            if (InputGate.GameplayInputAllowed && InputGate.ActionDown(GameActions.Fire))
+                input.RecordPress(driver.Weapons.Selected, now);
+            if (now < _nextInputTime) return;
             _nextInputTime = Time.unscaledTime + InputInterval;
 
             ShipWeapons weapons = driver.Weapons;
@@ -105,6 +109,8 @@ namespace PlayableVehicles
                 AimDirZ = weapons.AimRayDir.z,
                 HasAimHit = false,
                 Fire = InputGate.GameplayInputAllowed && InputGate.ActionHeld(GameActions.Fire),
+                FirePresses = input.Presses,
+                RecentPresses = input.RecentPresses(driver.Weapons.Selected, now),
                 Station = weapons.Selected >= 0 ? (byte)Mathf.Clamp(weapons.Selected, 0, 255) : ShipRemoteDriver.NoStation,
                 TurretMode = (byte)weapons.TurretMode,
                 LockId = locked != null ? locked.persistentID.Id : 0u,

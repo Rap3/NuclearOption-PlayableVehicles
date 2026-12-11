@@ -43,6 +43,7 @@ namespace PlayableVehicles
             if (unit == null || connection == null || unit.weaponStations == null) return;
             float now = Time.unscaledTime;
             if (now < nextAmmoTime) return;
+            nextAmmoTime = now + MinInterval;
 
             int count = Mathf.Min(unit.weaponStations.Count, 16);
             if (sent == null || sent.Length != count) sent = new PvStationAmmo[count];
@@ -70,7 +71,6 @@ namespace PlayableVehicles
             sent = stations;
             sentCount = count;
             sentRearm = unit.HasRequestedRearm;
-            nextAmmoTime = now + MinInterval;
             keepAliveTime = now + MaxInterval;
             connection.Send(new PvAmmoState
             {

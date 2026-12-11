@@ -29,6 +29,8 @@ namespace PlayableVehicles
         {
             Ship = ship;
             Mode = mode;
+            Steering = 0f;
+            Weapons.NetworkInput = new NetworkFireInput();
             _hasTargetHeading = ship != null;
             if (ship != null) _targetHeading = ship.transform.eulerAngles.y;
             _wasManualSteer = false;
@@ -45,7 +47,7 @@ namespace PlayableVehicles
             if (Mode == DriveMode.ServerForClient)
             {
                 inputs.throttle = Throttle.Value;
-                inputs.steering = Steering * steerLimit;
+                inputs.steering = Weapons.NetworkInput.Fresh(Time.unscaledTime) ? Steering * steerLimit : 0f;
                 return;
             }
 
@@ -132,7 +134,7 @@ namespace PlayableVehicles
             else aimDir.Normalize();
 
             int station = input.Station == ShipRemoteDriver.NoStation ? -1 : input.Station;
-            Weapons.ApplyRemoteInput(Ship, station, lockTarget, aimPoint, aimDir, input.Fire, input.TurretMode);
+            Weapons.ApplyRemoteInput(Ship, station, lockTarget, aimPoint, aimDir, input.Fire, input.FirePresses, input.RecentPresses, input.TurretMode);
         }
 
         private static bool IsFinite(PvShipInput input)

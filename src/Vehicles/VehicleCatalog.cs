@@ -31,6 +31,7 @@ namespace PlayableVehicles
             }
             Installed = true;
             if (replaced > 0) ModLog.Info("Vehicle catalog: " + replaced + " vehicle prefabs replaced with the mod's");
+            VehicleAccess.ExportUnitsList(encyclopedia);
         }
 
         private static bool Process(VehicleDefinition definition)
@@ -87,6 +88,7 @@ namespace PlayableVehicles
                 if (Process(definition)) added++;
             }
             if (added > 0) ModLog.Info("Vehicle catalog: " + added + " late vehicle prefabs replaced (mod-added vehicles)");
+            VehicleAccess.ExportUnitsList(encyclopedia);
         }
 
         private const float RecoilPerRound = 0.45f;

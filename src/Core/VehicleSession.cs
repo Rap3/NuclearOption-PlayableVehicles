@@ -320,10 +320,13 @@ namespace PlayableVehicles
 
             if (!GameManager.GetLocalHQ(out FactionHQ playerHQ) || playerHQ == null)
             {
-                ModLog.Notify("Join a faction to drive vehicles (you are spectating)");
-                return;
+                if (!VehicleAccess.AllowSpectatorNeutral || vehicle.NetworkHQ != null)
+                {
+                    ModLog.Notify("Join a faction to drive vehicles (you are spectating)");
+                    return;
+                }
             }
-            if (vehicle.NetworkHQ != null && vehicle.NetworkHQ != playerHQ)
+            if (playerHQ != null && vehicle.NetworkHQ != null && vehicle.NetworkHQ != playerHQ)
             {
                 ModLog.Notify("Access Denied: Unit belongs to enemy faction!");
                 return;

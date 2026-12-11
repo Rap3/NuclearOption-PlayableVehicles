@@ -157,7 +157,7 @@ namespace PlayableVehicles
             var definitions = new List<ShipDefinition>();
             for (int i = 0; catalog != null && i < catalog.Count; i++)
             {
-                if (ShipShop.TryGet(i, out ShipDefinition definition)) definitions.Add(definition);
+                if (ShipShop.TryGet(i, out ShipDefinition definition) && !VehicleAccess.IsBlacklisted(definition)) definitions.Add(definition);
             }
             definitions.Sort((a, b) => ShipShop.Price(a).CompareTo(ShipShop.Price(b)));
 

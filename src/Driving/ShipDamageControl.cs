@@ -66,6 +66,8 @@ namespace PlayableVehicles
         private const float SealPoolCost = 0.2f;
         private const float RepairPoolCost = 0.8f;
         private const float SupplyRefillFractionPerSec = 0.15f;
+        private const float ContainerRefillFraction = 0.10f;
+        private const string NavalSupplyContainerKey = "NavalSupplyContainer1";
 
         private static readonly Dictionary<Ship, State> _states = new Dictionary<Ship, State>();
         private static readonly List<Ship> _prune = new List<Ship>();
@@ -131,7 +133,7 @@ namespace PlayableVehicles
             Mode next = (Mode)(((int)current.ActiveMode + 1) % 4);
             if (next != Mode.Off && current.PoolPercent == 0)
             {
-                ModLog.Notify("Damage control depleted (resupply at Atlas Class)");
+                ModLog.Notify("Damage control depleted (resupply at Atlas Class or rearm from a naval supply container)");
                 next = Mode.Off;
             }
             if (ShipSession.IsClientDriver)
@@ -180,11 +182,32 @@ namespace PlayableVehicles
         public static void RefillFromSupply(Ship ship, float dt)
         {
             if (!NetBridge.IsServer || ship == null || ship.disabled) return;
-            State state = EnsureState(ship);
+            Refill(EnsureState(ship), SupplyRefillFractionPerSec * dt);
+        }
+
+        public static void RefillFromNavalContainer(Rearmer rearmer, Ship ship)
+        {
+            if (!NetBridge.IsServer || ship == null || ship.disabled || rearmer == null) return;
+            Unit source = rearmer.Unit;
+            if (source == null || source.definition == null || source.definition.jsonKey != NavalSupplyContainerKey) return;
+
+            if (IsManaged(ship))
+            {
+                Refill(EnsureState(ship), ContainerRefillFraction);
+                return;
+            }
+
+            float maxPool = MaxPool(ship);
+            if (ship.damageControlAvailable < maxPool)
+                ship.damageControlAvailable = Mathf.Min(maxPool, Mathf.Max(0f, ship.damageControlAvailable) + maxPool * ContainerRefillFraction);
+        }
+
+        private static void Refill(State state, float fraction)
+        {
             if (state.Pool >= state.MaxPool) return;
-            state.Pool = Mathf.Min(state.MaxPool, state.Pool + state.MaxPool * SupplyRefillFractionPerSec * dt);
+            state.Pool = Mathf.Min(state.MaxPool, state.Pool + state.MaxPool * fraction);
             state.DepletedNotified = false;
-            ship.damageControlAvailable = state.Pool;
+            state.Ship.damageControlAvailable = state.Pool;
         }
 
         public static void Tick()
@@ -265,16 +288,7 @@ namespace PlayableVehicles
         private static State EnsureState(Ship ship)
         {
             if (_states.TryGetValue(ship, out State existing)) return existing;
-            float totalDisp = 0f;
-            if (ship.parts != null)
-            {
-                for (int i = 0; i < ship.parts.Count; i++)
-                {
-                    ShipPart part = ship.parts[i];
-                    if (part != null && part.originalDisplacement > 0f) totalDisp += part.originalDisplacement;
-                }
-            }
-            float maxPool = totalDisp > 1f ? totalDisp * PoolFactor : FallbackPool;
+            float maxPool = MaxPool(ship);
             var created = new State
             {
                 Ship = ship,
@@ -285,6 +299,20 @@ namespace PlayableVehicles
             ship.damageControlAvailable = maxPool;
             _states[ship] = created;
             return created;
+        }
+
+        private static float MaxPool(Ship ship)
+        {
+            float totalDisp = 0f;
+            if (ship.parts != null)
+            {
+                for (int i = 0; i < ship.parts.Count; i++)
+                {
+                    ShipPart part = ship.parts[i];
+                    if (part != null && part.originalDisplacement > 0f) totalDisp += part.originalDisplacement;
+                }
+            }
+            return totalDisp > 1f ? totalDisp * PoolFactor : FallbackPool;
         }
 
         private static void StepState(State state, float dt)

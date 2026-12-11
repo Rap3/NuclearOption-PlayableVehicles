@@ -59,6 +59,7 @@ namespace PlayableVehicles
             AddWidget(new WeaponListWidget());
             AddWidget(new ShipSpeedWidget());
             AddWidget(new ShipHintWidget());
+            AddWidget(new ProjectileCamWidget());
             AddWidget(new ShipStatusWidget());
             AddWidget(new SupplyWidget());
             AddWidget(new MissileWarningWidget());

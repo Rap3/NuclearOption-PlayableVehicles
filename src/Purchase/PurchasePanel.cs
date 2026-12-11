@@ -144,7 +144,7 @@ namespace PlayableVehicles
             var definitions = new List<VehicleDefinition>();
             for (int i = 0; catalog != null && i < catalog.Count; i++)
             {
-                if (VehicleShop.TryGet(i, out VehicleDefinition definition)) definitions.Add(definition);
+                if (VehicleShop.TryGet(i, out VehicleDefinition definition) && !VehicleAccess.IsBlacklisted(definition)) definitions.Add(definition);
             }
             definitions.Sort((a, b) => VehicleShop.Price(a).CompareTo(VehicleShop.Price(b)));
 

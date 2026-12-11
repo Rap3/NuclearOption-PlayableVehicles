@@ -12,8 +12,16 @@ namespace PlayableVehicles
 
         private static bool _pending;
         private static float _pendingSince;
-        private static PurchasePoint.PointKind _pendingPointKind;
-        private static uint _pendingPointId;
+        private struct Purchase
+        {
+            public PurchasePoint.PointKind Kind;
+            public uint PointId;
+            public bool Deploy;
+            public bool IsShip;
+        }
+
+        private static readonly Dictionary<uint, Purchase> _requests = new Dictionary<uint, Purchase>();
+        private static uint _latestId;
         private static bool _pendingDeploy;
         private static bool _late;
         private static readonly Dictionary<(PurchasePoint.PointKind, uint, VehicleShop.CooldownGroup), float> _cooldownUntil =
@@ -62,13 +70,8 @@ namespace PlayableVehicles
                 return;
             }
 
-            _pending = true;
-            _pendingSince = Time.unscaledTime;
-            _pendingPointKind = point.Kind;
-            _pendingPointId = point.Id;
-            _pendingDeploy = deploy;
-            _late = false;
-            NetBridge.SendToServer(new PvPurchaseRequest { PointKind = point.Kind, PointId = point.Id, VehicleIndex = (ushort)index, Deploy = deploy }, Channel.Reliable);
+            uint id = BeginPurchase(point, deploy, false);
+            NetBridge.SendToServer(new PvPurchaseRequest { RequestId = id, PointKind = point.Kind, PointId = point.Id, VehicleIndex = (ushort)index, Deploy = deploy }, Channel.Reliable);
         }
 
         public static void Sell(PurchasePoint point, GroundVehicle vehicle)
@@ -100,15 +103,9 @@ namespace PlayableVehicles
 
         public static void OnReply(INetworkPlayer _, PvPurchaseReply message)
         {
-            bool late = _late || !_pending;
-            bool deploy = _pendingDeploy;
-            PurchasePoint.PointKind kind = _pendingPointKind;
-            uint pointId = _pendingPointId;
-            _pending = false;
-            _pendingDeploy = false;
-            _late = false;
+            if (!FinishPurchase(message.RequestId, false, out Purchase purchase, out bool late)) return;
             VehicleShop.TryGet(message.VehicleIndex, out VehicleDefinition definition);
-            OnResult(kind, pointId, message.Result, definition, message.Wait, message.VehicleId, deploy, late);
+            OnResult(purchase.Kind, purchase.PointId, message.Result, definition, message.Wait, message.VehicleId, purchase.Deploy, late);
         }
 
         public static void RequestShip(PurchasePoint point, ShipDefinition definition, bool deploy = false)
@@ -131,26 +128,45 @@ namespace PlayableVehicles
                 return;
             }
 
-            _pending = true;
-            _pendingSince = Time.unscaledTime;
-            _pendingPointKind = point.Kind;
-            _pendingPointId = point.Id;
-            _pendingDeploy = deploy;
-            _late = false;
-            NetBridge.SendToServer(new PvShipPurchaseRequest { AirbaseId = point.Id, ShipIndex = (ushort)index, Deploy = deploy }, Channel.Reliable);
+            uint id = BeginPurchase(point, deploy, true);
+            NetBridge.SendToServer(new PvShipPurchaseRequest { RequestId = id, AirbaseId = point.Id, ShipIndex = (ushort)index, Deploy = deploy }, Channel.Reliable);
         }
 
         public static void OnShipReply(INetworkPlayer _, PvShipPurchaseReply message)
         {
-            bool late = _late || !_pending;
-            bool deploy = _pendingDeploy;
-            PurchasePoint.PointKind kind = _pendingPointKind;
-            uint pointId = _pendingPointId;
-            _pending = false;
-            _pendingDeploy = false;
-            _late = false;
+            if (!FinishPurchase(message.RequestId, true, out Purchase purchase, out bool late)) return;
             ShipShop.TryGet(message.ShipIndex, out ShipDefinition definition);
-            OnShipResult(kind, pointId, message.Result, definition, message.Wait, message.ShipId, deploy, late);
+            OnShipResult(purchase.Kind, purchase.PointId, message.Result, definition, message.Wait, message.ShipId, purchase.Deploy, late);
+        }
+
+        private static uint BeginPurchase(PurchasePoint point, bool deploy, bool isShip)
+        {
+            uint id = unchecked(++_latestId);
+            _requests.Add(id, new Purchase { Kind = point.Kind, PointId = point.Id, Deploy = deploy, IsShip = isShip });
+            _pending = true;
+            _pendingSince = Time.unscaledTime;
+            _pendingDeploy = deploy;
+            _late = false;
+            if (_possessLate) _possessId = 0;
+            return id;
+        }
+
+        private static bool FinishPurchase(uint id, bool isShip, out Purchase purchase, out bool late)
+        {
+            late = id != _latestId || _late || !_pending;
+            if (!_requests.TryGetValue(id, out purchase) || purchase.IsShip != isShip) return false;
+            _requests.Remove(id);
+            if (id == _latestId)
+            {
+                _pending = false;
+                _pendingDeploy = false;
+                _late = false;
+            }
+            else
+            {
+                purchase.Deploy = false;
+            }
+            return true;
         }
 
         public static void Tick()
@@ -177,6 +193,7 @@ namespace PlayableVehicles
 
         public static void Reset()
         {
+            _requests.Clear();
             _pending = false;
             _pendingDeploy = false;
             _late = false;
@@ -280,7 +297,7 @@ namespace PlayableVehicles
 
         private static bool StillWaitingForDeploy()
         {
-            if (VehicleSession.IsActive || VehicleSelectionMenu.IsOpen) return false;
+            if (VehicleSession.IsActive || ShipSession.IsActive || BuildingSession.IsActive || VehicleSelectionMenu.IsOpen) return false;
             if (!GameManager.GetLocalPlayer(out Player player) || player == null || player.AircraftSpawnPending) return false;
             return player.Aircraft == null || player.Aircraft.disabled;
         }

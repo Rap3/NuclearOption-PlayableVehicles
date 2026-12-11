@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PlayableVehicles
@@ -20,7 +21,9 @@ namespace PlayableVehicles
         private static float _dragK;
         private static float _life;
         private static float _stepAcc;
+        private static Vector3 _shellDatum;
         private static Missile _missile;
+        private static readonly List<Renderer> HiddenMissileRenderers = new List<Renderer>();
 
         public static float Age { get; private set; }
 
@@ -44,14 +47,16 @@ namespace PlayableVehicles
             IsWaiting = false;
             if (!IsActive) return;
             Active = Kind.None;
+            RestoreMissileRenderers();
             _missile = null;
-            (VehicleSession.ViewCamera ?? ShipSession.Camera ?? BuildingSession.Camera)?.ProjectileEnded();
+            VehicleCamera.ActiveView?.ProjectileEnded();
         }
 
         public static void Reset()
         {
             IsWaiting = false;
             Active = Kind.None;
+            RestoreMissileRenderers();
             _missile = null;
         }
 
@@ -60,6 +65,7 @@ namespace PlayableVehicles
             if (!IsActive && !IsWaiting) return;
             if (IsActive) return;
             if (gun == null || !IsOwn(gun.attachedUnit)) return;
+            if (gun.attachedUnit is Ship && !IsSelectedShipGun(gun)) return;
             if (GameAccess.GunGuidedProjectile != null && GameAccess.GunGuidedProjectile(gun) != null) return;
             Transform[] muzzles = GameAccess.GunMuzzles != null ? GameAccess.GunMuzzles(gun) : null;
             Transform muzzle = muzzles != null && muzzles.Length > 0 ? muzzles[0] : null;
@@ -94,11 +100,12 @@ namespace PlayableVehicles
             _dragK = dragCoef > 0f ? dragCoef / speed : 0f;
             _life = lifetime > 0f ? lifetime : DefaultLifetime;
             _stepAcc = 0f;
+            _shellDatum = Datum.originPosition;
             _missile = null;
             Age = 0f;
             Active = Kind.Shell;
             IsWaiting = false;
-            (VehicleSession.ViewCamera ?? ShipSession.Camera ?? BuildingSession.Camera)?.ProjectileStarted(velocity);
+            VehicleCamera.ActiveView?.ProjectileStarted(velocity);
         }
 
         public static void RecordMissile(Missile missile, Unit owner)
@@ -106,13 +113,67 @@ namespace PlayableVehicles
             if (!IsActive && !IsWaiting) return;
             if (IsActive) return;
             if (missile == null || !IsOwn(owner)) return;
+            if (owner is Ship ship && !IsSelectedShipMissile(ship, missile.definition as MissileDefinition)) return;
+            VehicleCamera view = VehicleCamera.ActiveView;
+            if (view == null) return;
             _missile = missile;
             _position = missile.transform.position;
             _velocity = missile.rb != null ? missile.rb.velocity : missile.transform.forward * missile.speed;
             Age = 0f;
             Active = Kind.Missile;
             IsWaiting = false;
-            (VehicleSession.ViewCamera ?? ShipSession.Camera ?? BuildingSession.Camera)?.ProjectileStarted(_velocity);
+            view.ProjectileStarted(_velocity);
+            foreach (Renderer renderer in missile.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer == null || renderer.forceRenderingOff) continue;
+                renderer.forceRenderingOff = true;
+                HiddenMissileRenderers.Add(renderer);
+            }
+        }
+
+        private static void RestoreMissileRenderers()
+        {
+            foreach (Renderer renderer in HiddenMissileRenderers)
+            {
+                if (renderer != null) renderer.forceRenderingOff = false;
+            }
+            HiddenMissileRenderers.Clear();
+        }
+
+        private static bool IsSelectedShipGun(Gun gun)
+        {
+            ShipWeapons weapons = ShipSession.Weapons;
+            if (weapons?.CurrentStation == null) return false;
+            if (weapons.CurrentGroup == null) return weapons.CurrentStation.Weapons?.Contains(gun) == true;
+            foreach (WeaponStation station in weapons.CurrentGroup.Stations)
+            {
+                if (station?.Weapons?.Contains(gun) == true) return true;
+            }
+            return false;
+        }
+
+        private static bool IsSelectedShipMissile(Ship ship, MissileDefinition definition)
+        {
+            ShipWeapons weapons = ShipSession.Weapons;
+            if (definition == null || weapons?.CurrentStation == null || ship.weaponStations == null) return false;
+
+            bool matched = false;
+            foreach (WeaponStation station in ship.weaponStations)
+            {
+                if (station?.Weapons == null) continue;
+                foreach (Weapon weapon in station.Weapons)
+                {
+                    if (weapon == null) continue;
+                    MissileDefinition round = weapon is MissileLauncher launcher ? launcher.missile
+                        : weapon is Gun gun && GameAccess.GunGuidedProjectile != null
+                            ? GameAccess.GunGuidedProjectile(gun) : null;
+                    if (round != definition) continue;
+                    if (!(weapons.CurrentGroup?.Contains(station) ?? (station == weapons.CurrentStation))) return false;
+                    matched = true;
+                    break;
+                }
+            }
+            return matched;
         }
 
         private static bool IsOwn(Unit owner)
@@ -122,11 +183,6 @@ namespace PlayableVehicles
             if (ShipSession.IsActive && (object)owner == (object)ShipSession.Ship) return true;
             if (BuildingSession.IsActive && (object)owner == (object)BuildingSession.Building) return true;
             return false;
-        }
-
-        public static void FollowOriginShift(Vector3 shift)
-        {
-            if (Active == Kind.Shell) _position += shift;
         }
 
         public static bool TryUpdate(float dt, out Vector3 position, out Vector3 velocity)
@@ -146,6 +202,10 @@ namespace PlayableVehicles
                 return true;
             }
 
+            Vector3 datum = Datum.originPosition;
+            _position += datum - _shellDatum;
+            _shellDatum = datum;
+
             _stepAcc += dt;
             while (_stepAcc >= Step)
             {
@@ -153,7 +213,13 @@ namespace PlayableVehicles
                 if (_life <= 0f || _velocity.sqrMagnitude < _speed0Sqr * 0.02f) { Stop(); return false; }
                 _velocity.y -= 9.81f * Step * _gravMult;
                 if (_dragK > 0f) _velocity -= _velocity.magnitude * _velocity * (_dragK * Step);
-                _position += _velocity * Step;
+                Vector3 nextPosition = _position + _velocity * Step;
+                if (Physics.Linecast(_position, nextPosition, ~PhysicsLayers.ExclusionZonesMask, QueryTriggerInteraction.Ignore))
+                {
+                    Stop();
+                    return false;
+                }
+                _position = nextPosition;
                 _life -= Step;
                 Age += Step;
             }
