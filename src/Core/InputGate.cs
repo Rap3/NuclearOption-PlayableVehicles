@@ -48,7 +48,7 @@ namespace PlayableVehicles
         public static bool ActionClicked(string action)
         {
             Player player = GameManager.playerInput;
-            return player != null && player.GetButtonTimedPressUp(action, 0f, PlayerSettings.clickDelay);
+            return player != null && player.GetButtonTimedPressUp(action, 0f, PlayerSettings.pressDelay);
         }
 
         public static bool ActionDown(string action)

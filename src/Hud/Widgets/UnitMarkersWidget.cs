@@ -53,7 +53,7 @@ namespace PlayableVehicles
             CombatHUD combatHud = SceneSingleton<CombatHUD>.i;
             if (combatHud != null)
             {
-                _minimizedHostile = combatHud.minimizedHostile;
+                _minimizedHostile = GameAssets.i != null ? GameAssets.i.minimizedHostileSprite : null;
                 GameObject prefab = GameAccess.CombatHudUnitMarkerPrefab != null ? GameAccess.CombatHudUnitMarkerPrefab(combatHud) : null;
                 if (prefab != null && prefab.GetComponent<Image>() != null) _prefab = prefab;
                 if (prefab != null && prefab.transform is RectTransform prefabRect && prefabRect.sizeDelta.x > 0f)
@@ -63,8 +63,8 @@ namespace PlayableVehicles
             }
             _nextSync = 0f;
 
-            NuclearOption.UIStyleSystem.ThemeManager.ThemeGroupChanged += OnStyleChanged;
-            PlayerSettings.OnApplyOptions += OnStyleChanged;
+            NuclearOption.UIStyleSystem.ThemeManager.ThemeGroupChanged.AddListener(this, OnStyleChanged);
+            PlayerSettings.OnApplyOptions.AddListener(this, OnStyleChanged);
             _options = SceneSingleton<HUDOptions>.i;
             if (_options != null) _options.OnApplyOptions += OnStyleChanged;
             _subscribed = true;
@@ -327,8 +327,8 @@ namespace PlayableVehicles
         {
             if (_subscribed)
             {
-                NuclearOption.UIStyleSystem.ThemeManager.ThemeGroupChanged -= OnStyleChanged;
-                PlayerSettings.OnApplyOptions -= OnStyleChanged;
+                NuclearOption.UIStyleSystem.ThemeManager.ThemeGroupChanged.RemoveListener(this);
+                PlayerSettings.OnApplyOptions.RemoveListener(this);
                 if (_options != null) _options.OnApplyOptions -= OnStyleChanged;
                 _subscribed = false;
             }

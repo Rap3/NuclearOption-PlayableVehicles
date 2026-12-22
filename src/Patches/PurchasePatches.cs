@@ -30,7 +30,9 @@ namespace PlayableVehicles
                     __result += "\n[GRD]: deploy ground vehicles (+30s cooldown)";
                     return;
                 }
-                if (!VehicleShop.Enabled || !(__instance.unit is VehicleDepot depot)) return;
+                if (!VehicleShop.Enabled) return;
+                VehicleDepot depot = PurchasePoint.DepotOf(__instance.unit);
+                if (depot == null) return;
                 if (!GameManager.GetLocalHQ(out FactionHQ hq) || !VehicleShop.IsOwnDepot(depot, hq) || hq.preventDonation) return;
                 __result += "\nSelect + [" + ModConfig.ToggleKey.Value + "]: purchase vehicles";
             }
@@ -51,7 +53,8 @@ namespace PlayableVehicles
         {
             try
             {
-                if (__instance.unit is VehicleDepot depot) DepotMarkers.Update(__instance, depot, __1);
+                VehicleDepot depot = PurchasePoint.DepotOf(__instance.unit);
+                if (depot != null) DepotMarkers.Update(__instance, depot, __1);
                 else if (__instance.unit is GroundVehicle vehicle) OwnVehicleMarkers.Update(__instance, vehicle);
                 else if (__instance.unit is Ship ship) DepotMarkers.UpdateLandingShip(__instance, ship, __1);
                 else if (__instance.unit is Building building) DepotMarkers.UpdateFob(__instance, building, __1);

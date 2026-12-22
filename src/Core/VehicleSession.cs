@@ -191,7 +191,8 @@ namespace PlayableVehicles
             point = null;
             if (!VehicleShop.Enabled || !ModConfig.Enabled.Value || !GameManager.GetLocalHQ(out FactionHQ hq)) return false;
 
-            if (FollowedUnit() is VehicleDepot followed && PurchasePoint.Of(followed).IsOwn(hq))
+            VehicleDepot followed = PurchasePoint.DepotOf(FollowedUnit());
+            if (followed != null && PurchasePoint.Of(followed).IsOwn(hq))
             {
                 point = PurchasePoint.Of(followed);
                 return true;
@@ -201,7 +202,8 @@ namespace PlayableVehicles
             if (map == null || map.selectedIcons == null) return false;
             foreach (MapIcon icon in map.selectedIcons)
             {
-                PurchasePoint candidate = icon is UnitMapIcon unitIcon && unitIcon.unit is VehicleDepot depot ? PurchasePoint.Of(depot)
+                VehicleDepot depot = icon is UnitMapIcon unitIcon ? PurchasePoint.DepotOf(unitIcon.unit) : null;
+                PurchasePoint candidate = depot != null ? PurchasePoint.Of(depot)
                     : icon is AirbaseMapIcon airbaseIcon ? PurchasePoint.Of(airbaseIcon.airbase)
                     : null;
                 if (candidate != null && candidate.IsOwn(hq))

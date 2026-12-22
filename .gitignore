@@ -4,3 +4,10 @@ obj/
 *.user
 dist/
 GameDir.props
+.dotnet/
+.dotnet-sdk.zip
+decompiled/
+backup/
+screenshots/
+logs/
+build-*.log

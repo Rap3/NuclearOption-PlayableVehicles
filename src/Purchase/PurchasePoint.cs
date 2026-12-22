@@ -66,6 +66,13 @@ namespace PlayableVehicles
             return ship != null && !ship.disabled && ship.definition != null && ship.definition.jsonKey == LandingCraftKey;
         }
 
+        // 0.35: VehicleDepot is a NetworkBehaviour component on the depot building,
+        // not a Unit subclass. Map icons and selection still point at the Unit.
+        public static VehicleDepot DepotOf(Unit unit)
+        {
+            return unit != null ? unit.GetComponent<VehicleDepot>() : null;
+        }
+
         public static void Reset()
         {
             _cache.Clear();
@@ -76,13 +83,13 @@ namespace PlayableVehicles
         public bool IsShip => Ship != null;
         public bool IsFob => Fob != null;
 
-        public uint Id => Depot != null ? Depot.persistentID.Id : Airbase != null ? Airbase.NetId : Ship != null ? Ship.persistentID.Id : Fob != null ? Fob.persistentID.Id : 0u;
+        public uint Id => Depot != null ? (Depot.attachedUnit != null ? Depot.attachedUnit.persistentID.Id : 0u) : Airbase != null ? Airbase.NetId : Ship != null ? Ship.persistentID.Id : Fob != null ? Fob.persistentID.Id : 0u;
 
         public static PurchasePoint Resolve(PointKind kind, uint id)
         {
             if (kind == PointKind.Depot)
             {
-                return UnitRegistry.TryGetUnit(new PersistentID?(new PersistentID { Id = id }), out Unit unit) ? Of(unit as VehicleDepot) : null;
+                return UnitRegistry.TryGetUnit(new PersistentID?(new PersistentID { Id = id }), out Unit unit) ? Of(DepotOf(unit)) : null;
             }
             if (kind == PointKind.Ship)
             {
@@ -99,13 +106,13 @@ namespace PlayableVehicles
             return null;
         }
 
-        public bool Alive => Depot != null ? !Depot.disabled : Airbase != null ? !Airbase.disabled : Ship != null ? !Ship.disabled : Fob != null && !Fob.disabled;
+        public bool Alive => Depot != null ? !Depot.Disabled : Airbase != null ? !Airbase.disabled : Ship != null ? !Ship.disabled : Fob != null && !Fob.disabled;
 
         public string Name
         {
             get
             {
-                if (Depot != null) return Depot.unitName;
+                if (Depot != null) return Depot.attachedUnit != null ? Depot.attachedUnit.unitName : Depot.name;
                 if (Ship != null) return Ship.unitName;
                 if (Fob != null) return "FOB";
                 if (Airbase != null && Airbase.SavedAirbase != null && !string.IsNullOrEmpty(Airbase.SavedAirbase.DisplayName)) return Airbase.SavedAirbase.DisplayName;
@@ -113,7 +120,7 @@ namespace PlayableVehicles
             }
         }
 
-        public string SortKey => Depot != null ? "1" + Depot.UniqueName
+        public string SortKey => Depot != null ? "1" + (Depot.attachedUnit != null ? Depot.attachedUnit.UniqueName : Depot.name)
             : Ship != null ? "2" + Ship.unitName
             : Fob != null ? "3" + Fob.persistentID.Id
             : Airbase != null && Airbase.SavedAirbase != null ? "0" + Airbase.SavedAirbase.UniqueName : "";
@@ -158,7 +165,7 @@ namespace PlayableVehicles
         public bool IsOwn(FactionHQ hq)
         {
             if (hq == null || !Alive) return false;
-            if (Depot != null) return Depot.NetworkHQ == hq;
+            if (Depot != null) return Depot.attachedUnit != null && Depot.attachedUnit.NetworkHQ == hq;
             if (Ship != null) return Ship.NetworkHQ == hq && IsLandingShip(Ship);
             if (Fob != null) return Fob.NetworkHQ == hq && FobSystem.IsFob(Fob);
             return !Airbase.AttachedAirbase && Airbase.CurrentHQ == hq;

@@ -70,6 +70,9 @@ Server-side only: damage is computed by the host, clients get the vanilla damage
 5. Start the game. If everything worked, vehicle depots get a marker on the map and the spawn screen shows an
    AIR / GROUND switch.
 
+**Compatibility:** this build targets Nuclear Option 0.35.x with Unity 6 and BepInEx 5.4.23.5. For 0.34.6 use the
+1.2.6 release.
+
 **To uninstall**, delete `BepInEx\plugins\PlayableVehicles.dll`.
 
 ## Controls

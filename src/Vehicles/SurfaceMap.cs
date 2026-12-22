@@ -13,6 +13,7 @@ namespace PlayableVehicles
         Grass,
         Lush,
         Rock,
+        Snow,
     }
 
     internal static class SurfaceMap
@@ -24,8 +25,9 @@ namespace PlayableVehicles
         {
             (Surface.Fields, new[] { "fields" }),
             (Surface.Grass, new[] { "grassy", "grass" }),
-            (Surface.Lush, new[] { "lush" }),
+            (Surface.Lush, new[] { "lush", "veg" }),
             (Surface.Rock, new[] { "rocky", "rock" }),
+            (Surface.Snow, new[] { "snow" }),
         };
 
         private static MapSettings _map;
@@ -104,8 +106,16 @@ namespace PlayableVehicles
             foreach (string property in terrain.GetTexturePropertyNames())
             {
                 Texture texture = terrain.GetTexture(property);
-                if (texture == null || texture.name.IndexOf("splat", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                string name = texture.name.ToLowerInvariant();
+                if (texture == null) continue;
+                // 0.35 uses a new terrain shader: the semantic name is in the property
+                // (_grass_splat, _layer1_splat, _rocky_splat, _snowmask), while the
+                // texture itself may be called terrain_inland1_veg_x2y3 etc.
+                bool maskProperty = property.EndsWith("_splat", StringComparison.OrdinalIgnoreCase)
+                    || property.EndsWith("mask", StringComparison.OrdinalIgnoreCase);
+                bool maskTexture = texture.name.IndexOf("splat", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!maskProperty && !maskTexture) continue;
+                if (texture.name.IndexOf("splat_null", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                string name = (property + " " + texture.name).ToLowerInvariant();
                 for (int i = 0; i < Layers.Length; i++)
                 {
                     if (masks[i] != null || !Matches(name, Layers[i].keys)) continue;

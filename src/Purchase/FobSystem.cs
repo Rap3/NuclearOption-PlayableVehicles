@@ -280,7 +280,7 @@ namespace PlayableVehicles
                 Unit u = all[i];
                 if (u == null || u.disabled) continue;
                 float d2 = (u.transform.position - pos).sqrMagnitude;
-                if ((u is Building || u is VehicleDepot) && d2 < structSqr) return true;
+                if (u is Building && d2 < structSqr) return true;
                 if (u.NetworkHQ != null && u.NetworkHQ != ownHq && d2 < enemySqr) return true;
             }
             return false;

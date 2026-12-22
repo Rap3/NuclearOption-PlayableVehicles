@@ -100,7 +100,7 @@ namespace PlayableVehicles
         {
             RoadNetwork taxi = GameAccess.AirbaseTaxiNetwork != null ? GameAccess.AirbaseTaxiNetwork(airbase) : null;
             if (taxi == null || !taxi.Exists()) return false;
-            if (!taxi.TryGetNearestPoint(point.ToGlobalPosition(), out GlobalPosition nearest, out _)) return false;
+            if (!taxi.TryGetNearestPoint(point.ToGlobalPosition(), out GlobalPosition nearest, out _, out _)) return false;
             Vector3 offset = Vector3.ProjectOnPlane(nearest.ToLocalPosition() - point, Vector3.up);
             return offset.sqrMagnitude < clearance * clearance;
         }

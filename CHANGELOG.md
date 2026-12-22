@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.7 — 0.35 / Unity 6 compatibility
+
+- Ported to Nuclear Option 0.35.x / Unity 6 (tested on 0.35.3, build 27560655).
+- Updated for game API changes:
+  - `VehicleDepot` is now a `NetworkBehaviour` on the depot building instead of a `Unit` subclass.
+  - `Rearmer.Unit` was replaced by the `Rearmer.attachedUnit` field.
+  - Theme and option-change notifications now use `SafeEvent.AddListener` / `RemoveListener`.
+  - Vehicle map markers use `GameAssets.minimizedHostileSprite`; `PlayerSettings.clickDelay` was removed.
+  - `RoadNetwork.TryGetNearestPoint` gained a `nearestRoad` output.
+- Added support for the 0.35 terrain shader: splat textures are matched by shader property names as well as texture names, and the new `snow` mask maps to a new `Snow` surface with its own wheel/track grip.
+- Rebuilt and smoke-tested on the Inverno Highlands map: 50 Harmony patch classes load, the 3D vehicle shop opens, a vehicle can be bought and entered, and its HUD and driving work.
+- Multiplayer is not verified on 0.35 yet. The mod's network protocol version is still 19.
+
 ## 1.2.6 (Pre-release)
 
 ### Ships and aircraft

@@ -213,11 +213,13 @@ namespace PlayableVehicles
         {
             if (!GroundMode || !Active || depot == null) return;
             _point = PurchasePoint.Of(depot);
+            Unit depotUnit = depot.attachedUnit;
+            if (depotUnit == null) return;
             DynamicMap map = SceneSingleton<DynamicMap>.i;
             if (map != null)
             {
                 map.DeselectAllIcons();
-                map.SelectIcon(depot);
+                map.SelectIcon(depotUnit);
             }
             ApplyMode();
         }
@@ -299,9 +301,16 @@ namespace PlayableVehicles
             if (map == null || map.selectedIcons == null || !GameManager.GetLocalHQ(out FactionHQ hq)) return;
             for (int i = map.selectedIcons.Count - 1; i >= 0; i--)
             {
-                PurchasePoint point = map.selectedIcons[i] is UnitMapIcon icon && icon.unit is VehicleDepot depot ? PurchasePoint.Of(depot)
-                    : map.selectedIcons[i] is AirbaseMapIcon airbaseIcon ? PurchasePoint.Of(airbaseIcon.airbase)
-                    : null;
+                PurchasePoint point = null;
+                if (map.selectedIcons[i] is UnitMapIcon icon)
+                {
+                    VehicleDepot depot = PurchasePoint.DepotOf(icon.unit);
+                    if (depot != null) point = PurchasePoint.Of(depot);
+                }
+                else if (map.selectedIcons[i] is AirbaseMapIcon airbaseIcon)
+                {
+                    point = PurchasePoint.Of(airbaseIcon.airbase);
+                }
                 if (point != null && point.IsOwn(hq))
                 {
                     _point = point;

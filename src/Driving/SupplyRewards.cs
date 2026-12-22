@@ -16,7 +16,7 @@ namespace PlayableVehicles
             _player = null;
             _stations = null;
             if (rearmer == null || target == null || !NetBridge.IsServer) return;
-            if (!(rearmer.Unit is GroundVehicle vehicle) || vehicle == null) return;
+            if (!(rearmer.attachedUnit is GroundVehicle vehicle) || vehicle == null) return;
             Player player = RewardedPlayer(vehicle);
             if (player == null) return;
 
@@ -41,8 +41,8 @@ namespace PlayableVehicles
             _player = null;
             _stations = null;
 
-            if (!success || stations == null || player == null || target == null || rearmer == null || rearmer.Unit == null) return;
-            FactionHQ hq = rearmer.Unit.NetworkHQ;
+            if (!success || stations == null || player == null || target == null || rearmer == null || rearmer.attachedUnit == null) return;
+            FactionHQ hq = rearmer.attachedUnit.NetworkHQ;
             if (hq == null) return;
 
             float value = 0f;
@@ -54,7 +54,7 @@ namespace PlayableVehicles
             if (value <= 0f || NuclearOption.Networking.PlayerHelper.GetPlayer(target) == player) return;
             hq.ReportSupplyAction(player, target, value);
             ModLog.Info("[VEHICLE] Supply reward: " + KillCredit.DisplayName(player) + " rearmed " + target.unitName
-                + " from " + rearmer.Unit.unitName + ", value " + value.ToString("F1"));
+                + " from " + rearmer.attachedUnit.unitName + ", value " + value.ToString("F1"));
         }
 
         private static Player RewardedPlayer(GroundVehicle vehicle)

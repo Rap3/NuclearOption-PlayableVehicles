@@ -185,6 +185,7 @@ namespace PlayableVehicles
             new Grip(0.78f, 0.050f, true),
             new Grip(0.75f, 0.065f, true),
             new Grip(0.80f, 0.030f, true),
+            new Grip(0.55f, 0.100f, true),
         };
 
         private readonly RaycastHit[] _hits = new RaycastHit[16];
@@ -498,7 +499,7 @@ namespace PlayableVehicles
             Brake = brake;
 
             int paved = 0;
-            int[] surfaceVotes = new int[6];
+            int[] surfaceVotes = new int[7];
             float maxStopPerWheel = _mass / Mathf.Max(1, touching) / dt;
             Vector3 up = t.up;
             float restRate = GroundProbe.RestDampingRate(dt);

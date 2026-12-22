@@ -269,7 +269,7 @@ namespace PlayableVehicles
 
             GameAccess.VehicleDepotLastSpawnedTime(depot) = Time.timeSinceLevelLoad;
             GroundVehicle vehicle = spawner.SpawnVehicle(definition.unitPrefab, spawn.GlobalPosition() + Vector3.up * definition.spawnOffset.y,
-                spawn.rotation, Vector3.zero, depot.NetworkHQ, null, 1f, true, owner);
+                spawn.rotation, Vector3.zero, depot.attachedUnit != null ? depot.attachedUnit.NetworkHQ : null, null, 1f, true, owner);
             if (vehicle == null) return null;
 
             if (driveOut)

@@ -165,13 +165,14 @@ namespace PlayableVehicles
             new Grip(0.80f, 0.060f),
             new Grip(0.75f, 0.080f),
             new Grip(0.85f, 0.050f),
+            new Grip(0.60f, 0.080f),
         };
 
         private readonly RaycastHit[] _hits = new RaycastHit[16];
         private readonly float[] _drive = new float[2];
         private readonly float[] _brake = new float[2];
         private readonly float[] _sideLoad = new float[2];
-        private readonly int[] _surfaceVotes = new int[6];
+        private readonly int[] _surfaceVotes = new int[7];
         private readonly Powertrain _engine = new Powertrain();
         private Wheel[] _wheels;
         private TankSpec _spec;

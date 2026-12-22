@@ -128,7 +128,7 @@ namespace PlayableVehicles
 
         public static bool IsOwnDepot(VehicleDepot depot, FactionHQ hq)
         {
-            return depot != null && !depot.disabled && hq != null && depot.NetworkHQ == hq;
+            return depot != null && !depot.Disabled && hq != null && depot.attachedUnit != null && depot.attachedUnit.NetworkHQ == hq;
         }
 
         public static bool IsOwn(PurchasePoint point, FactionHQ hq)
