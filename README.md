@@ -9,13 +9,7 @@ come from the game, and kills, base captures and resupply are rewarded by the sa
 
 > This is an unofficial mod. It is not affiliated with the developers of Nuclear Option.
 
-## What's new in 1.2.7
-
-**Nuclear Option 0.35 Cold Front · Unity 6 · Protocol 21**
-
-Wheels and tracks now respond differently to deep snow, slopes and obstacles. Deploy an HLT TBM from its travel position or take the helm with the updated ship HUD. The shop checks hull clearance before placing a ship and shows why a vehicle cannot be sold.
-
-See the [changelog](CHANGELOG.md) for all changes. The public build excludes the developer menu, debug server and driving telemetry.
+[Changelog](CHANGELOG.md)
 
 ## Features
 
@@ -103,6 +97,8 @@ Hits on vehicles are resolved with a zone-based armour model instead of a single
 Server-side only: damage is computed by the host, clients get the vanilla damage RPCs.
 
 ## Installation
+
+The mod targets Nuclear Option 0.35 Cold Front (Unity 6).
 
 1. Install [BepInEx 5 for Windows x64](https://github.com/BepInEx/BepInEx/releases) or the [Nuclear Option BepInEx pack](https://thunderstore.io/c/nuclear-option/p/BepInEx/BepInExPack/). Launch the game once and close it.
 2. Download `PlayableVehicles-1.2.7.zip` from [Releases](https://github.com/Rap3/NuclearOption-PlayableVehicles/releases). In Steam, open **Manage → Browse local files**. Copy the archive's `BepInEx` folder into the game directory, merging folders.
