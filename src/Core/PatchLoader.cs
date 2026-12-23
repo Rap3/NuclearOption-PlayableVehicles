@@ -18,8 +18,11 @@ namespace PlayableVehicles
 
     internal static class PatchLoader
     {
+        internal static bool ClientDrivingReady { get; private set; }
+
         public static bool ApplyAll(Harmony harmony)
         {
+            ClientDrivingReady = false;
             int applied = 0;
             var skipped = new List<string>();
             var optionalFailed = new List<string>();
@@ -34,7 +37,11 @@ namespace PlayableVehicles
                     optional = type.GetCustomAttribute<OptionalPatchAttribute>(false);
                     List<MethodInfo> replacements = harmony.CreateClassProcessor(type).Patch();
                     if (replacements == null || replacements.Count == 0) skipped.Add(type.Name);
-                    else applied++;
+                    else
+                    {
+                        applied++;
+                        if (type == typeof(GroundVehicleNetworkTransform_VisualUpdate_Patch)) ClientDrivingReady = true;
+                    }
                 }
                 catch (Exception e)
                 {

@@ -15,12 +15,17 @@ namespace PlayableVehicles
 
         private RectTransform _area;
         private Image _backing;
-        private TextMeshProUGUI _speed;
+        private TextMeshProUGUI _speed, _motion, _course;
         private TextMeshProUGUI _knots;
         private Image _throttleFill;
         private TextMeshProUGUI _throttleValue;
         private Image _rudderFill;
         private TextMeshProUGUI _rudderValue;
+        private int _lastPercent = int.MinValue;
+        private int _lastRudder = int.MinValue;
+        private int _lastSpeed = -1, _lastKnots = -1, _lastCourse = int.MinValue;
+        private bool _astern;
+        private bool _lastAutoStop;
 
         private const float PlaceInterval = 0.25f;
         private float _nextPlace;
@@ -37,7 +42,8 @@ namespace PlayableVehicles
             _backing = HudStyle.CreateImage("Backing", _area, Vector2.zero, Vector2.zero, new Vector2(Width, Height), HudStyle.Panel);
             Stretch(_backing.rectTransform);
 
-            Text("Label", "SPEED", 14f, -10f, 80f, 14f, 11f, TextAlignmentOptions.MidlineLeft);
+            _motion = Text("Label", "SOG", 14f, -11f, 112f, 14f, 11f, TextAlignmentOptions.MidlineLeft);
+            _course = Text("Course", "", 128f, -11f, 136f, 14f, 11f, TextAlignmentOptions.MidlineRight);
             _speed = Text("Value", "0.0", 14f, -36f, 130f, 34f, 30f, TextAlignmentOptions.MidlineLeft);
             _knots = Text("Knots", "", 150f, -30f, 120f, 16f, 12f, TextAlignmentOptions.MidlineLeft);
 
@@ -51,6 +57,7 @@ namespace PlayableVehicles
             HudStyle.CreateImage("RudCenter", rudderBack.transform, new Vector2(0.5f, 0.5f), Vector2.zero,
                 new Vector2(2f, 15f), HudStyle.WithAlpha(HudStyle.Normal, 0.5f));
             _rudderFill = Fill(rudderBack, "RudFill");
+            _rudderFill.rectTransform.anchorMin = _rudderFill.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
             _rudderValue = Text("RudValue", "", 218f, -84f, 60f, 16f, 12f, TextAlignmentOptions.MidlineLeft);
         }
 
@@ -94,6 +101,11 @@ namespace PlayableVehicles
             return image;
         }
 
+        public static int RudderPercent(float steering)
+            => Mathf.RoundToInt(-Mathf.Clamp(steering, -1f, 1f) * 100f);
+
+        public static int Heading(float target) => Mathf.RoundToInt(Mathf.Repeat(target, 360f)) % 360;
+
         public override void Refresh(HudContext context)
         {
             Ship ship = context.Ship;
@@ -103,33 +115,64 @@ namespace PlayableVehicles
 
             Place(context);
 
-            ShipInputs inputs = ship.GetInputs();
-            float speed = ship.rb != null ? ship.rb.velocity.magnitude : ship.speed;
-            float throttle = inputs != null ? inputs.throttle : 0f;
-            float steering = inputs != null ? inputs.steering : 0f;
+            ShipHelm helm = ShipSession.Helm;
+            Vector3 velocity = ship.rb != null ? ship.rb.linearVelocity : Vector3.zero;
+            float speed = ship.rb != null ? ShipThrottle.GroundSpeed(velocity) : ship.speed;
+            float along = ShipThrottle.AlongHull(velocity, ship.transform.forward);
+            bool astern = along < (_astern ? -0.15f : -0.35f);
+            if (astern != _astern)
+            {
+                _astern = astern;
+                _motion.text = astern ? "SOG  ASTERN" : "SOG";
+                _motion.color = astern ? HudStyle.Warning : HudStyle.Normal;
+            }
+            ShipCourse course = ShipSession.Course;
+            int mode = course.Manual ? -2 : course.Holding ? Heading(course.Target) : -1;
+            if (_lastCourse != mode)
+            {
+                _lastCourse = mode;
+                _course.text = mode == -2 ? "MANUAL" : mode == -1 ? "STANDBY" : "HOLD " + mode.ToString("D3") + "°";
+            }
+            float throttle = helm.Throttle;
+            float steering = helm.Rudder;
 
-            string speedText = speed.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
-                + " <size=55%>m/s</size>";
-            if (_speed.text != speedText) _speed.text = speedText;
-            string knots = (speed * 1.9438f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " kn";
-            if (_knots.text != knots) _knots.text = knots;
+            int tenths = Mathf.RoundToInt(speed * 10f);
+            int knots = Mathf.RoundToInt(speed * 19.438f);
+            if (tenths != _lastSpeed)
+            {
+                _lastSpeed = tenths;
+                _speed.text = (tenths / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " <size=55%>m/s</size>";
+            }
+            if (knots != _lastKnots)
+            {
+                _lastKnots = knots;
+                _knots.text = (knots / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " kn";
+            }
 
             float throttleWidth = BarWidth * Mathf.Clamp01(Mathf.Abs(throttle));
             _throttleFill.rectTransform.sizeDelta = new Vector2(throttleWidth, 7f);
             _throttleFill.color = throttle >= 0f ? HudStyle.Normal : HudStyle.Warning;
-            bool autoStop = ShipSession.Throttle != null && ShipSession.Throttle.AutoStop;
-            _throttleValue.text = autoStop
-                ? "AUTO"
-                : (throttle * 100f).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+            bool autoStop = helm.AutoStop;
+            int percent = Mathf.RoundToInt(throttle * 100f);
+            if (autoStop != _lastAutoStop || (!autoStop && percent != _lastPercent))
+            {
+                _lastAutoStop = autoStop;
+                _lastPercent = percent;
+                _throttleValue.text = autoStop ? "AUTO" : percent.ToString(System.Globalization.CultureInfo.InvariantCulture) + "%";
+            }
             _throttleValue.color = autoStop ? HudStyle.Warning : HudStyle.Normal;
 
-            float half = BarWidth * 0.5f * Mathf.Clamp01(Mathf.Abs(steering));
-            RectTransform rudder = _rudderFill.rectTransform;
-            rudder.anchorMin = rudder.anchorMax = new Vector2(0.5f, 0.5f);
-            rudder.pivot = new Vector2(steering >= 0f ? 0f : 1f, 0.5f);
-            rudder.anchoredPosition = Vector2.zero;
-            rudder.sizeDelta = new Vector2(half, 7f);
-            _rudderValue.text = (steering * 35f).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "\u00b0";
+            int rudder = RudderPercent(steering);
+            if (_lastRudder != rudder)
+            {
+                _lastRudder = rudder;
+                RectTransform fill = _rudderFill.rectTransform;
+                fill.pivot = new Vector2(rudder < 0 ? 1f : 0f, 0.5f);
+                fill.anchoredPosition = Vector2.zero;
+                fill.sizeDelta = new Vector2(BarWidth * Mathf.Abs(rudder) / 200f, 7f);
+                string side = rudder < 0 ? "P " : rudder > 0 ? "S " : "";
+                _rudderValue.text = side + Mathf.Abs(rudder) + "%";
+            }
             _rudderValue.color = HudStyle.Normal;
         }
 

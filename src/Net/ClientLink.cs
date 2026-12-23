@@ -25,6 +25,11 @@ namespace PlayableVehicles
         public static void RequestEnter(GroundVehicle vehicle)
         {
             if (_pending != null || !CanSendRequests()) return;
+            if (!PatchLoader.ClientDrivingReady && !VehicleDriver.IsStatic(vehicle))
+            {
+                ModLog.Notify("Cannot drive on this client: vehicle transform patch unavailable. Check the BepInEx log.");
+                return;
+            }
             _pending = vehicle;
             _pendingSince = Time.unscaledTime;
             NetBridge.SendToServer(new PvEnterRequest { VehicleId = vehicle.persistentID.Id }, Channel.Reliable);
@@ -84,12 +89,18 @@ namespace PlayableVehicles
             if (message.Kind == PvNoticeKind.NoRadar) ModLog.Notify(TurretController.NoRadarText);
         }
 
-        public static void OnDisconnected()
+        public static void ResetMission()
         {
             _pending = null;
+            _nextInputTime = 0f;
+            _stateRequestedFor = null;
+        }
+
+        public static void OnDisconnected()
+        {
+            ResetMission();
             _hostProtocol = 0;
             _mismatchShown = false;
-            _stateRequestedFor = null;
             _rtt = 0f;
             if (VehicleSession.IsActive && VehicleSession.IsClientDriver) VehicleSession.EndFromHost("Disconnected from host");
         }

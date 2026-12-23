@@ -137,7 +137,7 @@ namespace PlayableVehicles
             text.alignment = alignment;
             text.color = Normal;
             text.raycastTarget = false;
-            text.enableWordWrapping = false;
+            text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             text.overflowMode = TextOverflowModes.Overflow;
             return text;
         }

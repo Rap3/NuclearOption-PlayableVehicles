@@ -151,7 +151,7 @@ namespace PlayableVehicles
             rect.sizeDelta = new Vector2(-12f, panel.Ammo.rectTransform.rect.height);
             rect.anchoredPosition = new Vector2(6f, -4f);
             name.alignment = TextAlignmentOptions.TopLeft;
-            name.enableWordWrapping = false;
+            name.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             name.overflowMode = TextOverflowModes.Ellipsis;
             name.fontSize = panel.Ammo.fontSize * 0.75f;
             return name;
@@ -167,7 +167,7 @@ namespace PlayableVehicles
             rect.sizeDelta = new Vector2(60f, panel.Ammo.rectTransform.rect.height);
             rect.anchoredPosition = new Vector2(-6f, -4f);
             label.alignment = TextAlignmentOptions.TopRight;
-            label.enableWordWrapping = false;
+            label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             label.fontSize = panel.Ammo.fontSize * 0.75f;
             label.text = key;
             label.color = HudStyle.Normal;

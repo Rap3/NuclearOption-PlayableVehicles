@@ -11,6 +11,10 @@ namespace PlayableVehicles
             Step("VehicleSession", VehicleSession.Reset);
             Step("ShipSession", ShipSession.Reset);
             Step("BuildingSession", BuildingSession.Reset);
+            Step("ClientLink", ClientLink.ResetMission);
+            Step("ShipClientLink", ShipClientLink.ResetMission);
+            Step("BuildingClientLink", BuildingClientLink.ResetMission);
+            Step("LogisticsLink", LogisticsLink.ClientReset);
             Step("HudOverrides", HudOverrides.Reset);
             Step("AircraftAutopilot", AircraftAutopilot.Disengage);
             Step("RemoteDrivers", RemoteDrivers.EndAll);
@@ -26,6 +30,9 @@ namespace PlayableVehicles
             Step("RadarLinkWatchdog", RadarLinkWatchdog.Reset);
             Step("VehicleSupply", VehicleSupply.Reset);
             Step("ShipShop", ShipShop.Reset);
+            Step("TurretSync.Server", TurretSync.ServerReset);
+            Step("ShipTurretSync.Server", ShipTurretSync.ServerReset);
+            Step("BuildingTurretSync.Server", BuildingTurretSync.ServerReset);
             Step("TurretSync", TurretSync.ClientReset);
             Step("ShipTurretSync", ShipTurretSync.ClientReset);
             Step("BuildingTurretSync", BuildingTurretSync.ClientReset);

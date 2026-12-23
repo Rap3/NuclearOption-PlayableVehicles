@@ -46,8 +46,13 @@ namespace PlayableVehicles
             }
             if (IsActive)
             {
-                CheckAircraftLost();
-                AutoMapTick();
+                if (GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != _previousAircraft && IsAircraftUsable(aircraft))
+                    Exit("Exited vehicle. Aircraft spawned.");
+                else
+                {
+                    CheckAircraftLost();
+                    AutoMapTick();
+                }
             }
             VehicleSupply.Tick(IsActive ? Vehicle : null);
             try
@@ -134,13 +139,13 @@ namespace PlayableVehicles
         public static void LateTick()
         {
             if (!IsActive || Vehicle == null || Vehicle.disabled || Driver == null) return;
-            if (GameplayUI.GameIsPaused) return;
+            if (GameplayUI.GameIsPaused || CameraStateManager.cameraMode == CameraMode.selection) return;
             HudOverrides.Tick();
         }
 
         public static void UpdateCamera()
         {
-            if (!IsActive) return;
+            if (!IsActive || CameraStateManager.cameraMode == CameraMode.selection) return;
             try
             {
                 ViewCamera.UpdateCamera();
@@ -191,7 +196,7 @@ namespace PlayableVehicles
             point = null;
             if (!VehicleShop.Enabled || !ModConfig.Enabled.Value || !GameManager.GetLocalHQ(out FactionHQ hq)) return false;
 
-            if (FollowedUnit() is VehicleDepot followed && PurchasePoint.Of(followed).IsOwn(hq))
+            if (PurchasePoint.DepotFor(FollowedUnit()) is VehicleDepot followed && PurchasePoint.Of(followed).IsOwn(hq))
             {
                 point = PurchasePoint.Of(followed);
                 return true;
@@ -201,7 +206,7 @@ namespace PlayableVehicles
             if (map == null || map.selectedIcons == null) return false;
             foreach (MapIcon icon in map.selectedIcons)
             {
-                PurchasePoint candidate = icon is UnitMapIcon unitIcon && unitIcon.unit is VehicleDepot depot ? PurchasePoint.Of(depot)
+                PurchasePoint candidate = icon is UnitMapIcon unitIcon && PurchasePoint.DepotFor(unitIcon.unit) is VehicleDepot depot ? PurchasePoint.Of(depot)
                     : icon is AirbaseMapIcon airbaseIcon ? PurchasePoint.Of(airbaseIcon.airbase)
                     : null;
                 if (candidate != null && candidate.IsOwn(hq))
@@ -309,10 +314,12 @@ namespace PlayableVehicles
             return pilots != null && pilots.Length > 0 && pilots[0] != null && pilots[0].dead;
         }
 
-        private static void TryEnterSelected()
+        private static void TryEnterSelected() => TryEnter(FindSelectedVehicle());
+
+        internal static void TryEnter(GroundVehicle vehicle)
         {
-            GroundVehicle vehicle = FindSelectedVehicle();
-            if (vehicle == null)
+            if (IsActive || ShipSession.IsActive || BuildingSession.IsActive) return;
+            if (vehicle == null || vehicle.disabled)
             {
                 ModLog.Notify("No ground vehicle selected! Select one with Target Select, on the map (M) or with the camera.");
                 return;
@@ -326,7 +333,7 @@ namespace PlayableVehicles
                     return;
                 }
             }
-            if (playerHQ != null && vehicle.NetworkHQ != null && vehicle.NetworkHQ != playerHQ)
+            if (playerHQ != null && vehicle.NetworkHQ != playerHQ)
             {
                 ModLog.Notify("Access Denied: Unit belongs to enemy faction!");
                 return;
@@ -428,7 +435,7 @@ namespace PlayableVehicles
                 DynamicMap map = SceneSingleton<DynamicMap>.i;
                 if (map != null) map.Minimize();
             }
-            catch { }
+            catch (Exception e) { ModLog.Warning("Vehicle session: cannot minimize map: " + e); }
 
             CameraStateManager csm = SceneSingleton<CameraStateManager>.i;
             _wasInCockpit = csm != null && csm.currentState == csm.cockpitState && _previousAircraft != null;
@@ -456,7 +463,7 @@ namespace PlayableVehicles
 
         private static void Exit(string message, bool notifyHost = true, bool lost = false)
         {
-            if (_exiting) return;
+            if (_exiting || !IsActive) return;
             _exiting = true;
             try
             {

@@ -111,6 +111,7 @@ namespace PlayableVehicles
             _vehicle = vehicle;
             _rb = vehicle.GetComponent<Rigidbody>();
             _currentSpeed = 0f;
+            CruiseControl = false;
             Throttle = 0f;
             Steer = 0f;
             _hasPose = false;
@@ -157,16 +158,14 @@ namespace PlayableVehicles
                 ModLog.Info("Ride height for " + _vehicle.unitName + ": " + _ground.RideHeight.ToString("F2") + " m");
             }
 
-            _origHoldPosition = _vehicle.GetHoldPosition();
-            _holdSaved = true;
             if (!IsPureClient)
             {
-                try
-                {
+                _origHoldPosition = _vehicle.GetHoldPosition();
+                _holdSaved = true;
+                _vehicle.NetworkholdPosition = true;
+                if (GameAccess.GroundVehicleCommandedDestination != null && !GameAccess.GroundVehicleCommandedDestination(_vehicle)
+                    && GameAccess.GroundVehiclePathfinder != null && GameAccess.GroundVehiclePathfinder(_vehicle) != null)
                     _vehicle.StopImmediately();
-                    _vehicle.SetHoldPosition(true);
-                }
-                catch { }
                 _vehicle.NetworknetworkStationary = false;
             }
             _vehicle.SetWheelsLocked(false);
@@ -179,8 +178,8 @@ namespace PlayableVehicles
 
             if (_rb != null)
             {
-                _origDrag = _rb.drag;
-                _origAngularDrag = _rb.angularDrag;
+                _origDrag = _rb.linearDamping;
+                _origAngularDrag = _rb.angularDamping;
                 _origUseGravity = _rb.useGravity;
                 _origInterpolation = _rb.interpolation;
                 _origMass = _rb.mass;
@@ -207,8 +206,8 @@ namespace PlayableVehicles
                 }
                 else
                 {
-                    _rb.drag = 0.5f;
-                    _rb.angularDrag = 3.0f;
+                    _rb.linearDamping = 0.5f;
+                    _rb.angularDamping = 3.0f;
                     DriveSpec spec = DriveSpec.For(_vehicle);
                     if (Mode == DriveMode.ServerForClient && spec != null)
                     {
@@ -228,10 +227,11 @@ namespace PlayableVehicles
 
         public void Release()
         {
-            ClientLoad.Clear();
+            enabled = false;
+            Plugin.Cleanup("Vehicle load", ClientLoad.Clear);
             ControlRegistry.Remove(_vehicle);
             ControlRegistry.RemoveClientSimulated(_vehicle);
-            ArtilleryAi.Resume(_vehicle);
+            Plugin.Cleanup("Artillery AI", () => ArtilleryAi.Resume(_vehicle));
 
             if (_vehicle != null && !_vehicle.disabled && _vehicle.IsSlung())
             {
@@ -251,7 +251,8 @@ namespace PlayableVehicles
             if (_vehicle != null)
             {
                 if (!_vehicle.disabled) _vehicle.enabled = !_vehicle.IsSlung();
-                if (!IsPureClient && _holdSaved) _vehicle.SetHoldPosition(_origHoldPosition);
+                if (!IsPureClient && _holdSaved && _vehicle.GetHoldPosition() && !_vehicle.GetHoldOrderedByPlayer())
+                    _vehicle.NetworkholdPosition = _origHoldPosition;
                 GameAccess.GroundVehicleResetStationary(_vehicle) = true;
             }
 
@@ -259,8 +260,8 @@ namespace PlayableVehicles
             {
                 if (!_slungDuringSession && !_vehicle.IsSlung())
                 {
-                    _rb.drag = _origDrag;
-                    _rb.angularDrag = _origAngularDrag;
+                    _rb.linearDamping = _origDrag;
+                    _rb.angularDamping = _origAngularDrag;
                     _rb.useGravity = _origUseGravity;
                     _rb.interpolation = _rb.isKinematic ? RigidbodyInterpolation.None : _origInterpolation;
                 }
@@ -285,7 +286,6 @@ namespace PlayableVehicles
         internal void ApplyRemoteInput(PvInput input)
         {
             if (Mode != DriveMode.ServerForClient) return;
-            if (!IsFinite(input) || input.MissionMode > FireMode.Missile) return;
 
             Throttle = Mathf.Clamp(input.Throttle, -1f, 1f);
             Steer = Mathf.Clamp(input.Steer, -1f, 1f);
@@ -307,8 +307,7 @@ namespace PlayableVehicles
             Turrets.ApplyRemoteInput(aimPoint, aimDir, input.HasAimHit, input.Station, lockTarget, input.Fire, input.FirePresses, missionTarget, input.MissionMode);
 
             Quaternion rotation = new Quaternion(input.RotX, input.RotY, input.RotZ, input.RotW);
-            float rotationLengthSqr = rotation.x * rotation.x + rotation.y * rotation.y + rotation.z * rotation.z + rotation.w * rotation.w;
-            if (rotationLengthSqr > 0.5f && rotationLengthSqr < 1.5f)
+            if (RemoteInput.ValidRotation(input))
             {
                 GlobalPosition position = new GlobalPosition(input.PosX, input.PosY, input.PosZ);
                 if (AcceptPose(position))
@@ -354,21 +353,6 @@ namespace PlayableVehicles
             return false;
         }
 
-        private static bool IsFinite(PvInput input)
-        {
-            return IsFinite(input.Throttle) && IsFinite(input.Steer)
-                && IsFinite(input.AimX) && IsFinite(input.AimY) && IsFinite(input.AimZ)
-                && IsFinite(input.AimDirX) && IsFinite(input.AimDirY) && IsFinite(input.AimDirZ)
-                && IsFinite(input.PosX) && IsFinite(input.PosY) && IsFinite(input.PosZ)
-                && IsFinite(input.RotX) && IsFinite(input.RotY) && IsFinite(input.RotZ) && IsFinite(input.RotW)
-                && IsFinite(input.VelX) && IsFinite(input.VelY) && IsFinite(input.VelZ);
-        }
-
-        private static bool IsFinite(float value)
-        {
-            return !float.IsNaN(value) && !float.IsInfinity(value);
-        }
-
         internal float RemotePoseSpeed => _hasPose ? _poseVelocity.magnitude : 0f;
 
         internal void SetClientLoad(bool active, GroundVehicle load, float mass, bool towed)
@@ -381,7 +365,28 @@ namespace PlayableVehicles
 
         public Vector3 BodyPosition => _rb != null ? _rb.position : _vehicle.transform.position;
         public Quaternion BodyRotation => _rb != null ? _rb.rotation : _vehicle.transform.rotation;
-        public Vector3 BodyVelocity => _rb != null ? _rb.velocity : Vector3.zero;
+        public Vector3 BodyVelocity => _rb != null ? _rb.linearVelocity : Vector3.zero;
+
+        private VehicleCamera LocalCamera => Mode != DriveMode.ServerForClient && VehicleSession.IsActive
+            && VehicleSession.Driver == this ? VehicleSession.ViewCamera : null;
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            VehicleCamera view = LocalCamera;
+            if (view == null || !enabled || _rb == null || _rb.isKinematic || collision.contactCount == 0) return;
+            Vector3 normal = collision.GetContact(0).normal;
+            float closing = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, normal));
+            view.BodyImpact(normal, closing, collision.impulse.magnitude);
+        }
+
+        private void SampleCamera(float speed, bool grounded, float brake)
+        {
+            VehicleCamera view = LocalCamera;
+            if (view == null) return;
+            Vector3 velocity = _rb.linearVelocity;
+            float vertical = Mathf.Max(velocity.y, Vector3.Dot(velocity, transform.up));
+            view.SampleDrive(speed, vertical, grounded, brake, transform.forward, _rb.mass, Time.fixedDeltaTime);
+        }
 
         private void FixedUpdate()
         {
@@ -430,6 +435,7 @@ namespace PlayableVehicles
 
         private void HoldDeployed()
         {
+            LocalCamera?.StopDrive();
             _currentSpeed = 0f;
             _vehicle.speed = 0f;
             SetRadarAlt(0f);
@@ -475,6 +481,7 @@ namespace PlayableVehicles
             if (_useOwn)
             {
                 _own.Step(throttle, steer);
+                SampleCamera(_own.Speed, _own.Grounded, _own.Brake);
                 if (Mode == DriveMode.ClientDriver) ClientLoad.Step(_rb, _own.Brake);
                 _currentSpeed = _own.Speed;
                 _vehicle.speed = _own.Speed;
@@ -485,6 +492,7 @@ namespace PlayableVehicles
             if (_useVanilla)
             {
                 _vanilla.Step(throttle, steer);
+                SampleCamera(_vanilla.Speed, _vanilla.Supported, _vanilla.Brake);
                 if (Mode == DriveMode.ClientDriver && _vanilla.Supported) ClientLoad.Step(_rb, _vanilla.Brake);
                 _currentSpeed = _vanilla.Speed;
                 _vehicle.speed = _vanilla.Speed;
@@ -499,10 +507,12 @@ namespace PlayableVehicles
             _currentSpeed = Mathf.MoveTowards(_currentSpeed, targetSpeed, ModConfig.Acceleration.Value * Time.fixedDeltaTime);
             _vehicle.speed = _currentSpeed;
 
-            if (!DriveOnGround(steer))
+            bool grounded = DriveOnGround(steer);
+            if (!grounded)
             {
                 DriveWithoutGround(steer);
             }
+            SampleCamera(_currentSpeed, grounded, throttle * _currentSpeed < 0f ? Mathf.Abs(throttle) : 0f);
         }
 
         private void FollowClientPose()
@@ -519,7 +529,7 @@ namespace PlayableVehicles
 
             if (!_hasPose || stale)
             {
-                _rb.velocity = new Vector3(0f, _rb.velocity.y, 0f);
+                _rb.linearVelocity = new Vector3(0f, _rb.linearVelocity.y, 0f);
                 _rb.angularVelocity = Vector3.zero;
                 _vehicle.speed = 0f;
                 return;
@@ -533,11 +543,11 @@ namespace PlayableVehicles
             {
                 _rb.position = target;
                 _rb.rotation = _poseRotation;
-                _rb.velocity = _poseVelocity;
+                _rb.linearVelocity = _poseVelocity;
             }
             else
             {
-                _rb.velocity = _poseVelocity + error * PoseFollowGain;
+                _rb.linearVelocity = _poseVelocity + error * PoseFollowGain;
                 _rb.MoveRotation(Quaternion.Slerp(_rb.rotation, _poseRotation, 0.5f));
             }
             _rb.angularVelocity = Vector3.zero;
@@ -570,7 +580,7 @@ namespace PlayableVehicles
             Vector3 velocity = forward * _currentSpeed;
             float verticalCorrection = heightError * HeightResponse - Physics.gravity.y * dt;
             velocity.y = Mathf.Clamp(velocity.y + verticalCorrection, -MaxVerticalSpeed, MaxVerticalSpeed);
-            _rb.velocity = velocity;
+            _rb.linearVelocity = velocity;
             return true;
         }
 
@@ -578,7 +588,7 @@ namespace PlayableVehicles
         {
             Vector3 desiredVel = _vehicle.transform.forward * _currentSpeed;
             Vector2 horizontalVel = Vector2.ClampMagnitude(new Vector2(desiredVel.x, desiredVel.z), _maxForwardSpeed);
-            _rb.velocity = new Vector3(horizontalVel.x, _rb.velocity.y, horizontalVel.y);
+            _rb.linearVelocity = new Vector3(horizontalVel.x, _rb.linearVelocity.y, horizontalVel.y);
 
             if (steer != 0f)
             {
@@ -603,11 +613,11 @@ namespace PlayableVehicles
 
             if (_useOwn)
             {
-                if (!GameplayUI.GameIsPaused && _own is TrackedDrive tracked) _trackAnimator.Tick(tracked.TrackSpeedLeft, tracked.TrackSpeedRight);
+                if (!GameplayUI.GameIsPaused && _own is TrackedDrive tracked) _trackAnimator.Tick(tracked);
                 if (!GameplayUI.GameIsPaused) _wheelAnimator.Tick(_own.Speed);
                 _engineSound.Tick(_vehicle, _own);
             }
-            else if (!Static)
+            else if (!Static && !_vehicle.enabled)
             {
                 GameAccess.GroundVehicleUpdate(_vehicle);
             }
@@ -660,7 +670,7 @@ namespace PlayableVehicles
         {
             if (!InputGate.GameplayInputAllowed)
             {
-                Throttle = CruiseControl ? 1f : 0f;
+                Throttle = 0f;
                 Steer = 0f;
                 Turrets.ClearFire();
                 return;

@@ -30,7 +30,7 @@ namespace PlayableVehicles
                     __result += "\n[GRD]: deploy ground vehicles (+30s cooldown)";
                     return;
                 }
-                if (!VehicleShop.Enabled || !(__instance.unit is VehicleDepot depot)) return;
+                if (!VehicleShop.Enabled || !(PurchasePoint.DepotFor(__instance.unit) is VehicleDepot depot)) return;
                 if (!GameManager.GetLocalHQ(out FactionHQ hq) || !VehicleShop.IsOwnDepot(depot, hq) || hq.preventDonation) return;
                 __result += "\nSelect + [" + ModConfig.ToggleKey.Value + "]: purchase vehicles";
             }
@@ -51,7 +51,7 @@ namespace PlayableVehicles
         {
             try
             {
-                if (__instance.unit is VehicleDepot depot) DepotMarkers.Update(__instance, depot, __1);
+                if (PurchasePoint.DepotFor(__instance.unit) is VehicleDepot depot) DepotMarkers.Update(__instance, depot, __1);
                 else if (__instance.unit is GroundVehicle vehicle) OwnVehicleMarkers.Update(__instance, vehicle);
                 else if (__instance.unit is Ship ship) DepotMarkers.UpdateLandingShip(__instance, ship, __1);
                 else if (__instance.unit is Building building) DepotMarkers.UpdateFob(__instance, building, __1);
@@ -124,7 +124,7 @@ namespace PlayableVehicles
                 bool naval = SpawnScreen.NavalMode && SpawnScreen.Active;
                 FactionHQ hq = null;
                 if (naval && !GameManager.GetLocalHQ(out hq)) return;
-                foreach (AirbaseMapIcon icon in UnityEngine.Object.FindObjectsOfType<AirbaseMapIcon>())
+                foreach (AirbaseMapIcon icon in UnityEngine.Object.FindObjectsByType<AirbaseMapIcon>(UnityEngine.FindObjectsSortMode.InstanceID))
                 {
                     if (icon == null || icon.iconImage == null) continue;
                     bool show = !naval || ShipShop.IsNavalBase(icon.airbase, hq);

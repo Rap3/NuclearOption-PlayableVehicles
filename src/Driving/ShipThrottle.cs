@@ -14,6 +14,7 @@ namespace PlayableVehicles
 
         private bool _detent;
         private float _detentSign;
+        private bool _releaseStop;
 
         public void Enter(Ship ship)
         {
@@ -28,6 +29,7 @@ namespace PlayableVehicles
         {
             Value = 0f;
             AutoStop = false;
+            _releaseStop = false;
             _detent = false;
             _detentSign = 0f;
         }
@@ -43,15 +45,28 @@ namespace PlayableVehicles
             float axis = Mathf.Clamp(InputGate.KeyAxis(ModConfig.ForwardKey.Value, ModConfig.ReverseKey.Value)
                 + InputGate.JoystickAxis(GameActions.MoveLongitudinal, ModConfig.StickDeadZone.Value), -1f, 1f);
 
-            if (ModConfig.ShipAutoStop.Value
-                && InputGate.KeyHeld(ModConfig.ForwardKey.Value) && InputGate.KeyHeld(ModConfig.ReverseKey.Value))
+            bool stop = ModConfig.ShipAutoStop.Value
+                && InputGate.KeyHeld(ModConfig.ForwardKey.Value) && InputGate.KeyHeld(ModConfig.ReverseKey.Value);
+            return StepInput(axis, stop, Stick, stop ? ForwardSpeed(ship) : 0f, deltaTime);
+        }
+
+        public float StepInput(float axis, bool stop, bool stick, float forwardSpeed, float deltaTime)
+        {
+            if (stop)
             {
                 AutoStop = true;
-                return AutoStopStep(ship, deltaTime);
+                _detent = false;
+                _releaseStop = true;
+                return AutoStopStep(forwardSpeed, deltaTime);
             }
             AutoStop = false;
+            if (_releaseStop)
+            {
+                if (Mathf.Abs(axis) < 0.01f) _releaseStop = false;
+                return Value = 0f;
+            }
 
-            if (!Stick)
+            if (!stick)
             {
                 Value = axis;
                 return Value;
@@ -79,9 +94,8 @@ namespace PlayableVehicles
             return Value;
         }
 
-        private float AutoStopStep(Ship ship, float deltaTime)
+        private float AutoStopStep(float forwardSpeed, float deltaTime)
         {
-            float forwardSpeed = ForwardSpeed(ship);
             if (Mathf.Abs(forwardSpeed) <= StoppedSpeed)
             {
                 Value = 0f;
@@ -92,14 +106,23 @@ namespace PlayableVehicles
             return Value;
         }
 
-        private float ForwardSpeed(Ship ship)
+        public void CancelStop()
         {
-            if (ship.rb != null)
-            {
-                Vector3 velocity = ship.rb.velocity;
-                if (velocity.sqrMagnitude > 0.01f) return Vector3.Dot(velocity, ship.transform.forward);
-            }
-            return ship.speed * Mathf.Sign(Value == 0f ? 1f : Value);
+            if (!AutoStop) return;
+            AutoStop = false;
+            Value = 0f;
+        }
+
+        private static float ForwardSpeed(Ship ship)
+            => ship.rb != null ? AlongHull(ship.rb.linearVelocity, ship.transform.forward) : 0f;
+
+        public static float GroundSpeed(Vector3 velocity)
+            => Mathf.Sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
+
+        public static float AlongHull(Vector3 velocity, Vector3 forward)
+        {
+            forward.y = 0f;
+            return Vector3.Dot(velocity, forward.normalized);
         }
     }
 }

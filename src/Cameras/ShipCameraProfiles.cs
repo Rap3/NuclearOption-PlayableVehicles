@@ -56,6 +56,8 @@ namespace PlayableVehicles
         private static readonly string[] BridgeKeywords = { "bridge", "wheelhouse", "helm", "island", "tower" };
         private static readonly string[] IgnoreKeywords = { "lod", "spotlight", "sound", "collider", "force", "light" };
 
+        public static bool HasPreset(string key) => !string.IsNullOrEmpty(key) && ByKey.ContainsKey(key);
+
         public static ShipCameraProfile Resolve(Unit vehicle, Bounds hull, float centerOfMass, float roofClearance)
         {
             string key = vehicle.definition != null ? vehicle.definition.jsonKey : null;

@@ -35,6 +35,11 @@ namespace PlayableVehicles
             TooFar,
             Moving,
             Occupied,
+            CatalogMismatch,
+            ReadyToSell,
+            Slung,
+            DeckBusy,
+            QuoteChanged,
         }
 
         public sealed class Arsenal
@@ -128,7 +133,7 @@ namespace PlayableVehicles
 
         public static bool IsOwnDepot(VehicleDepot depot, FactionHQ hq)
         {
-            return depot != null && !depot.disabled && hq != null && depot.NetworkHQ == hq;
+            return depot != null && depot.attachedUnit != null && !depot.Disabled && hq != null && depot.attachedUnit.NetworkHQ == hq;
         }
 
         public static bool IsOwn(PurchasePoint point, FactionHQ hq)
@@ -242,26 +247,35 @@ namespace PlayableVehicles
             }
         }
 
-        public static float Refund(GroundVehicle vehicle)
+        public static SaleQuote Quote(Unit unit, float paid, Result status)
         {
-            VehicleDefinition definition = vehicle != null ? vehicle.definition as VehicleDefinition : null;
-            if (definition == null) return 0f;
-            float fullAmmo = vehicle.weaponStations != null && vehicle.weaponStations.Count > 0 ? SafeAmmoValue(vehicle).Total : 0f;
-            float ammoPart = fullAmmo > 0f ? fullAmmo / (Mathf.Max(0f, definition.value) + fullAmmo) : 0f;
-            return Price(definition) * ((1f - ammoPart) * HullHealth(vehicle) + ammoPart * AmmoShare(vehicle));
-        }
+            float hull = 1f;
+            if (unit is Ship ship && ship.parts != null)
+            {
+                float sum = 0f;
+                int count = 0;
+                foreach (ShipPart part in ship.parts)
+                {
+                    if (part == null) continue;
+                    sum += Mathf.Clamp01(part.hitPoints / 100f);
+                    count++;
+                }
+                if (count > 0) hull = sum / count;
+            }
+            else
+            {
+                UnitPart root = unit.GetComponent<UnitPart>();
+                if (root != null) hull = Mathf.Clamp01(root.hitPoints / 100f);
+            }
 
-        public static float HullHealth(GroundVehicle vehicle)
-        {
-            UnitPart hull = vehicle != null ? vehicle.GetComponent<UnitPart>() : null;
-            return hull != null ? Mathf.Clamp01(hull.hitPoints / 100f) : 1f;
-        }
-
-        public static float AmmoShare(GroundVehicle vehicle)
-        {
-            if (vehicle == null || vehicle.weaponStations == null || vehicle.weaponStations.Count == 0) return 1f;
-            AmmoValue ammo = SafeAmmoValue(vehicle);
-            return ammo.Total > 0f ? Mathf.Clamp01(ammo.Current / ammo.Total) : 1f;
+            AmmoValue ammo = SafeAmmoValue(unit);
+            float remaining = ammo.Total > 0f ? Mathf.Clamp01(ammo.Current / ammo.Total) : 1f;
+            return new SaleQuote
+            {
+                Id = unit.persistentID.Id, Status = status,
+                Hull = (byte)Mathf.RoundToInt(hull * 100f), Ammo = (byte)Mathf.RoundToInt(remaining * 100f),
+                Refund = SaleMath.Refund(paid, unit.definition.value, hull, ammo.Total, remaining)
+            };
         }
 
         public static string Describe(Result result, VehicleDefinition definition)
@@ -279,6 +293,10 @@ namespace PlayableVehicles
                 case Result.TooFar: return "The vehicle is too far from this base";
                 case Result.Moving: return "Stop the vehicle to sell it";
                 case Result.Occupied: return "Someone is in the vehicle";
+                case Result.Slung: return "Release the vehicle from the sling first";
+                case Result.DeckBusy: return "Clear the flight deck before selling";
+                case Result.QuoteChanged: return "Refund changed. Review the new amount and confirm again";
+                case Result.CatalogMismatch: return "Host could not resolve this vehicle's catalog key";
                 case Result.Cooldown: return "Purchase is not available yet";
                 case Result.InsufficientFunds: return "Insufficient funds";
                 case Result.VehicleLimit: return "Vehicle limit reached (" + VehicleAccess.MaxVehiclesPerPlayer + ")";

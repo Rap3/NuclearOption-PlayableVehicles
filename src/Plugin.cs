@@ -10,7 +10,7 @@ namespace PlayableVehicles
     {
         public const string Guid = "PlayableVehicles";
         public const string Name = "Nuclear Option Playable Ground Vehicles";
-        public const string Version = "1.2.6";
+        public const string Version = "1.2.7";
 
         private Harmony _harmony;
         private bool _ready;
@@ -23,6 +23,20 @@ namespace PlayableVehicles
         private void Awake()
         {
             ModLog.Init(Logger);
+            try
+            {
+                Initialize();
+            }
+            catch (Exception e)
+            {
+                _disabled = true;
+                ModLog.Error("Initialization failed, mod disabled: " + e);
+                Shutdown();
+            }
+        }
+
+        private void Initialize()
+        {
             ModLog.Info("=== Playable Vehicles " + Version + " initializing ===");
 
             LogGameBuild();
@@ -46,20 +60,10 @@ namespace PlayableVehicles
                 return;
             }
 
-            try
+            _harmony = new Harmony(Guid);
+            if (!PatchLoader.ApplyAll(_harmony))
             {
-                _harmony = new Harmony(Guid);
-                if (!PatchLoader.ApplyAll(_harmony))
-                {
-                    _disabled = true;
-                    return;
-                }
-            }
-            catch (Exception e)
-            {
-                ModLog.Error("Harmony patching failed, mod disabled: " + e);
                 _disabled = true;
-                _harmony?.UnpatchSelf();
                 return;
             }
 
@@ -204,38 +208,35 @@ namespace PlayableVehicles
             if (_ready) _lateTick.Run();
         }
 
-        private void OnDestroy()
+        private void OnDestroy() => Shutdown();
+
+        private void Shutdown()
         {
-            ProjectileCam.Reset();
-            VehicleRuleEditor.Close(false);
-            if (_ready)
+            bool running = _ready;
+            _ready = false;
+            if (running)
             {
-                try
-                {
-                    VehicleSession.Shutdown();
-                }
-                catch (Exception e)
-                {
-                    ModLog.Error("VehicleSession.Shutdown failed: " + e);
-                }
-                try
-                {
-                    RemoteDrivers.EndAll();
-                }
-                catch (Exception e)
-                {
-                    ModLog.Error("RemoteDrivers.EndAll failed: " + e);
-                }
-                try
-                {
-                    ShipRemoteDriver.EndAll();
-                }
-                catch (Exception e)
-                {
-                    ModLog.Error("ShipRemoteDriver.EndAll failed: " + e);
-                }
+                Cleanup("ProjectileCam", ProjectileCam.Reset);
+                Cleanup("VehicleRuleEditor", () => VehicleRuleEditor.Close(false));
+                Cleanup("BuildingSession", () => BuildingSession.Exit("Mod unloaded"));
+                Cleanup("ShipSession", () => ShipSession.Exit("Mod unloaded", false, true));
+                Cleanup("Ship silhouette", ShipSilhouette.Shutdown);
+                Cleanup("VehicleSession", VehicleSession.Shutdown);
+                Cleanup("Mirage", NetBridge.Shutdown);
             }
-            _harmony?.UnpatchSelf();
+            Cleanup("Config", ModConfig.Unbind);
+            if (_harmony != null)
+            {
+                Cleanup("Harmony", _harmony.UnpatchSelf);
+                _harmony = null;
+            }
+            Cleanup("VehicleCatalog", VehicleCatalog.Shutdown);
+        }
+
+        internal static void Cleanup(string name, Action release)
+        {
+            try { release(); }
+            catch (Exception e) { ModLog.Error(name + " cleanup failed: " + e); }
         }
     }
 

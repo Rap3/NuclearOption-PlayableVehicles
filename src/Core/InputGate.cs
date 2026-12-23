@@ -33,8 +33,11 @@ namespace PlayableVehicles
         public static bool TextInputActive => VehicleRuleEditor.IsOpen || NuclearOption.MissionEditorScripts.InputFieldChecker.InsideInputField
             || CursorManager.GetFlag(CursorFlags.Chat | CursorFlags.Dialogue);
 
-        public static bool GameplayInputAllowed => !PauseMenuOpen && !DynamicMap.mapMaximized && !TextInputActive
+        public static bool GameplayInputAllowed => MenuInputAllowed && !VehicleRadialMenu.BlocksControls;
+
+        public static bool MenuInputAllowed => !PauseMenuOpen && !DynamicMap.mapMaximized && !TextInputActive
             && !VanillaWindow.AnyOpen && !VehicleSelectionMenu.IsOpen
+            && !(SpawnScreen.Driving && CameraStateManager.cameraMode == CameraMode.selection)
             ;
 
         public static bool MouseLookAllowed => GameplayInputAllowed && !Cursor.visible;
@@ -48,7 +51,7 @@ namespace PlayableVehicles
         public static bool ActionClicked(string action)
         {
             Player player = GameManager.playerInput;
-            return player != null && player.GetButtonTimedPressUp(action, 0f, PlayerSettings.clickDelay);
+            return player != null && player.GetButtonUp(action) && !player.GetButtonTimedPressUp(action, PlayerSettings.pressDelay);
         }
 
         public static bool ActionDown(string action)

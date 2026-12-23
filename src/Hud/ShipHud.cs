@@ -32,6 +32,8 @@ namespace PlayableVehicles
         private float _lastHeading = float.NaN;
         private float _lastHeadingTime;
         private float _turnRate;
+        private int _shownRate = int.MinValue;
+        private int _shownRange = int.MinValue;
 
         public void Show(Ship ship, VehicleCamera view)
         {
@@ -47,6 +49,7 @@ namespace PlayableVehicles
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
+            _root.AddComponent<HudOverlay>();
             _rootRect = (RectTransform)_root.transform;
 
             _context = new HudContext { Unit = ship, Ship = ship, View = view };
@@ -151,6 +154,9 @@ namespace PlayableVehicles
             _sightFallback = null;
             _rangeBlock = null;
             _rotText = null;
+            _lastHeading = float.NaN;
+            _turnRate = 0f;
+            _shownRate = _shownRange = int.MinValue;
             GameUiLinks.Reset();
         }
 
@@ -223,7 +229,7 @@ namespace PlayableVehicles
                 _context.Ship = ship;
                 _context.View = view;
                 _context.Camera = view != null && view.CurrentCamera != null ? view.CurrentCamera : Camera.main;
-                _context.ScaleFactor = _canvas != null && _canvas.scaleFactor > 0.01f ? _canvas.scaleFactor : 1f;
+                _context.ScaleFactor = HudOverlay.Align(_canvas);
                 TickWidgets();
             }
 
@@ -261,7 +267,12 @@ namespace PlayableVehicles
             }
             _lastHeading = heading;
             _lastHeadingTime = now;
-            if (_rotText != null) _rotText.text = "ROT " + _turnRate.ToString("0.0", CultureInfo.InvariantCulture) + "\u00b0/s";
+            int rate = Mathf.RoundToInt(_turnRate * 10f);
+            if (_rotText != null && rate != _shownRate)
+            {
+                _shownRate = rate;
+                _rotText.text = "ROT " + (rate / 10f).ToString("0.0", CultureInfo.InvariantCulture) + "\u00b0/s";
+            }
         }
 
         private void RefreshSight(VehicleCamera view)
@@ -280,7 +291,12 @@ namespace PlayableVehicles
             bool outOfRange = weapons.SelectedMaxRange > 1f && weapons.AimDistance > weapons.SelectedMaxRange;
             if (_rangeValue != null)
             {
-                _rangeValue.text = weapons.AimDistance > 1f ? FormatKm(weapons.AimDistance) : "---";
+                int range = weapons.AimDistance > 1f ? Mathf.RoundToInt(weapons.AimDistance * 0.1f) : -1;
+                if (range != _shownRange)
+                {
+                    _shownRange = range;
+                    _rangeValue.text = range >= 0 ? FormatKm(range * 10f) : "---";
+                }
                 _rangeValue.color = sarhWarning != null || outOfReach || outOfRange ? HudStyle.Alert : HudStyle.Normal;
             }
             if (_rangeStatus != null)

@@ -15,7 +15,7 @@ namespace PlayableVehicles
         {
             if (_unitDebug == null && Time.unscaledTime >= _nextSearchTime)
             {
-                _unitDebug = UnityEngine.Object.FindObjectOfType<UnitDebug>();
+                _unitDebug = UnityEngine.Object.FindFirstObjectByType<UnitDebug>();
                 _nextSearchTime = Time.unscaledTime + 1f;
             }
             return _unitDebug;

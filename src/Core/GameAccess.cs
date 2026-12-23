@@ -21,6 +21,10 @@ namespace PlayableVehicles
         public static AccessTools.FieldRef<Turret, float> TurretTraverseRate { get; private set; }
         public static AccessTools.FieldRef<Turret, float> TurretElevationRate { get; private set; }
         public static AccessTools.FieldRef<Turret, float> TurretTraverseRange { get; private set; }
+        public static AccessTools.FieldRef<Turret, FiringCone[]> TurretFiringCones { get; private set; }
+        private static FieldInfo _turretAlignment;
+        public static bool IsUprightTurret(Turret turret)
+            => _turretAlignment?.GetValue(turret)?.ToString() == "upright";
         public static AccessTools.FieldRef<Turret, float> TurretMinElevation { get; private set; }
         public static AccessTools.FieldRef<Turret, FireControl> TurretFireControl { get; private set; }
 
@@ -39,6 +43,7 @@ namespace PlayableVehicles
         public static AccessTools.FieldRef<GroundVehicle, PathfindingAgent> GroundVehiclePathfinder { get; private set; }
         public static AccessTools.FieldRef<GroundVehicle, List<Obstacle>> GroundVehicleObstacles { get; private set; }
         public static AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleAnchored { get; private set; }
+        public static AccessTools.FieldRef<GroundVehicle, bool> GroundVehicleCommandedDestination { get; private set; }
         public static AccessTools.FieldRef<PathfindingAgent, List<GlobalPosition>> PathfindingAgentWaypoints { get; private set; }
         public static AccessTools.FieldRef<PathfindingAgent, List<RoadPathfinding.Node>> PathfindingAgentNodes { get; private set; }
         public static AccessTools.FieldRef<GroundVehicle, float> GroundVehicleAcceleration { get; private set; }
@@ -78,6 +83,8 @@ namespace PlayableVehicles
         public static AccessTools.FieldRef<WeaponStatus, Image> WeaponStatusImage { get; private set; }
         public static AccessTools.FieldRef<WeaponStatus, Image> WeaponStatusReloadImage { get; private set; }
         public static AccessTools.FieldRef<WeaponStatus, Image> WeaponStatusSafety { get; private set; }
+        public static AccessTools.FieldRef<WeaponStatus, Image> WeaponStatusCargo { get; private set; }
+        public static AccessTools.FieldRef<WeaponStatus, Image> WeaponStatusAirdrop { get; private set; }
         public static AccessTools.FieldRef<WeaponStatus, TextMeshProUGUI> WeaponStatusName { get; private set; }
         public static AccessTools.FieldRef<WeaponStatus, TextMeshProUGUI> WeaponStatusAmmo { get; private set; }
         public static AccessTools.FieldRef<WeaponStatus, RectTransform> WeaponStatusReload { get; private set; }
@@ -170,6 +177,7 @@ namespace PlayableVehicles
         public static AccessTools.FieldRef<ContributeToFaction, GameObject> ContributeConvoyPrefab { get; private set; }
         public static AccessTools.FieldRef<GameplayUI, GameObject> GameplayUIAircraftSelectionMenu { get; private set; }
         public static AccessTools.FieldRef<GameplayUI, TMP_Text> GameplayUIAirbaseName { get; private set; }
+        public static AccessTools.FieldRef<GameplayUI, GameObject> GameplayUISelectAirbasePanel { get; private set; }
         public static AccessTools.FieldRef<GameplayUI, Button> GameplayUISelectAircraftButton { get; private set; }
         public static AccessTools.FieldRef<CameraSelectionState, Transform> SelectionCameraTarget { get; private set; }
         public static AccessTools.FieldRef<CameraSelectionState, bool> SelectionCameraFixedTarget { get; private set; }
@@ -223,6 +231,10 @@ namespace PlayableVehicles
             TurretTraverseRate = OptionalField<Turret, float>("traverseRate");
             TurretElevationRate = OptionalField<Turret, float>("elevationRate");
             TurretTraverseRange = OptionalField<Turret, float>("traverseRange");
+            TurretFiringCones = OptionalField<Turret, FiringCone[]>("firingCones");
+            _turretAlignment = AccessTools.Field(typeof(Turret), "alignmentType");
+            if (_turretAlignment == null || !_turretAlignment.FieldType.IsEnum)
+                ModLog.Warning("Turret.alignmentType unavailable. Using game turret poses.");
             TurretMinElevation = OptionalField<Turret, float>("minElevation");
             TurretFireControl = OptionalField<Turret, FireControl>("fireControl");
 
@@ -265,6 +277,7 @@ namespace PlayableVehicles
             GroundVehiclePathfinder = OptionalField<GroundVehicle, PathfindingAgent>("pathfinder");
             GroundVehicleObstacles = OptionalField<GroundVehicle, List<Obstacle>>("obstacles");
             GroundVehicleAnchored = OptionalField<GroundVehicle, bool>("anchored");
+            GroundVehicleCommandedDestination = OptionalField<GroundVehicle, bool>("commandedDestination");
             PathfindingAgentWaypoints = OptionalField<PathfindingAgent, List<GlobalPosition>>("waypoints");
             PathfindingAgentNodes = OptionalField<PathfindingAgent, List<RoadPathfinding.Node>>("nodes");
             GroundVehicleAcceleration = OptionalField<GroundVehicle, float>("acceleration");
@@ -315,6 +328,8 @@ namespace PlayableVehicles
             WeaponStatusImage = OptionalField<WeaponStatus, Image>("weaponImage");
             WeaponStatusReloadImage = OptionalField<WeaponStatus, Image>("reloadProgressImage");
             WeaponStatusSafety = OptionalField<WeaponStatus, Image>("safetyImage");
+            WeaponStatusCargo = OptionalField<WeaponStatus, Image>("cargoImage");
+            WeaponStatusAirdrop = OptionalField<WeaponStatus, Image>("cargoAirdroppableImage");
             WeaponStatusName = OptionalField<WeaponStatus, TextMeshProUGUI>("nameText");
             WeaponStatusAmmo = OptionalField<WeaponStatus, TextMeshProUGUI>("ammoText");
             WeaponStatusReload = OptionalField<WeaponStatus, RectTransform>("reloadProgress");
@@ -363,6 +378,7 @@ namespace PlayableVehicles
             ContributeConvoyPrefab = OptionalField<ContributeToFaction, GameObject>("convoySelectPrefab");
             GameplayUIAircraftSelectionMenu = OptionalField<GameplayUI, GameObject>("aircraftSelectionMenu");
             GameplayUIAirbaseName = OptionalField<GameplayUI, TMP_Text>("airbaseName");
+            GameplayUISelectAirbasePanel = OptionalField<GameplayUI, GameObject>("selectAirbasePanel");
             GameplayUISelectAircraftButton = OptionalField<GameplayUI, Button>("selectAircraftButton");
             SelectionCameraTarget = OptionalField<CameraSelectionState, Transform>("target");
             SelectionCameraFixedTarget = OptionalField<CameraSelectionState, bool>("fixedTarget");

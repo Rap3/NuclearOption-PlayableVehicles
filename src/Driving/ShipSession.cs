@@ -14,14 +14,15 @@ namespace PlayableVehicles
 
         private static ShipDriver _driver;
         private static ShipDriver.DriveMode _mode;
-        private static ShipAI _ai;
-        private static bool _aiWasEnabled;
+        private static ShipAI[] _ai;
         private static VehicleCamera _camera;
         private static ShipHud _hud;
 
         public static VehicleCamera Camera => _camera;
         public static ShipWeapons Weapons => _driver != null ? _driver.Weapons : null;
         public static ShipThrottle Throttle => _driver != null ? _driver.Throttle : null;
+        public static ShipHelm Helm => _driver != null ? _driver.Helm : default;
+        public static ShipCourse Course => _driver != null ? _driver.Course : default;
         private static bool _autopilot;
         private static Aircraft _previousAircraft;
         private static bool _wasInCockpit;
@@ -45,13 +46,40 @@ namespace PlayableVehicles
                 ModLog.Notify("This ship cannot be driven");
                 return false;
             }
+            if (mode == ShipDriver.DriveMode.Local)
+            {
+                if (!GameManager.GetLocalPlayer(out Player localPlayer) || !VehicleAccess.CanDriveShip(localPlayer, ship, true))
+                {
+                    ModLog.Notify(VehicleAccess.DeniedText);
+                    return false;
+                }
+                if (ControlRegistry.IsControlled(ship) || KillCredit.TryGetActiveDriver(ship, out _))
+                {
+                    ModLog.Notify(ship.unitName + " is already controlled");
+                    return false;
+                }
+            }
             if (IsActive) Exit("Switching ship");
+            if (BuildingSession.IsActive) BuildingSession.Exit("Switching to ship");
             if (VehicleSession.IsActive) VehicleSession.Toggle();
-            _mode = mode;
+            try { return EnterSteps(ship, mode); }
+            catch (Exception e)
+            {
+                ModLog.Error("Ship enter failed, rolling back: " + e);
+                Exit("Ship entry failed", false);
+                return false;
+            }
+        }
 
-            _ai = ship.GetComponent<ShipAI>();
-            _aiWasEnabled = _ai != null && _ai.enabled;
-            if (_ai != null) _ai.enabled = false;
+        private static bool EnterSteps(Ship ship, ShipDriver.DriveMode mode)
+        {
+            _mode = mode;
+            Ship = ship;
+            IsActive = true;
+            _returnToSpawnAt = -1f;
+            if (ship.rb != null) _origInterpolation = ship.rb.interpolation;
+
+            _ai = ShipAiControl.Suspend(ship);
 
             _driver = ship.gameObject.AddComponent<ShipDriver>();
             _driver.Init(ship, mode);
@@ -77,7 +105,6 @@ namespace PlayableVehicles
 
             if (ship.rb != null)
             {
-                _origInterpolation = ship.rb.interpolation;
                 if (!ship.rb.isKinematic) ship.rb.interpolation = RigidbodyInterpolation.Interpolate;
             }
 
@@ -86,8 +113,6 @@ namespace PlayableVehicles
 
             HudOverrides.Apply();
 
-            Ship = ship;
-            IsActive = true;
             _camera.UpdateCamera();
             EnsureMinimap();
             if (ship.weaponStations != null && ship.weaponStations.Count > 0)
@@ -144,15 +169,16 @@ namespace PlayableVehicles
             return null;
         }
 
-        public static void TryEnterSelected()
+        public static void TryEnterSelected() => TryEnter(FindSelectedShip());
+
+        internal static void TryEnter(Ship ship)
         {
             if (!ModConfig.Enabled.Value)
             {
                 ModLog.Notify("Vehicles are disabled on this server");
                 return;
             }
-            Ship ship = FindSelectedShip();
-            if (ship == null)
+            if (!CanDrive(ship))
             {
                 ModLog.Notify("No ship selected! Select one on the map (M), with Target Select or with the camera.");
                 return;
@@ -165,7 +191,7 @@ namespace PlayableVehicles
                     return;
                 }
             }
-            if (hq != null && ship.NetworkHQ != null && ship.NetworkHQ != hq)
+            if (hq != null && ship.NetworkHQ != hq)
             {
                 ModLog.Notify("This ship belongs to another faction");
                 return;
@@ -174,11 +200,6 @@ namespace PlayableVehicles
             {
                 string driverName = KillCredit.TryGetActiveDriver(ship, out Player busyBy) ? KillCredit.DisplayName(busyBy) : "another player";
                 ModLog.Notify(ship.unitName + " is already controlled by " + driverName);
-                return;
-            }
-            if (NetBridge.IsServer && GameManager.GetLocalPlayer(out Player localPlayer) && !VehicleAccess.CanDriveShip(localPlayer, ship, true))
-            {
-                ModLog.Notify(VehicleAccess.DeniedText);
                 return;
             }
             if (NetBridge.IsClientOnly)
@@ -198,24 +219,18 @@ namespace PlayableVehicles
         {
             if (!IsActive) return;
             bool wasClientDriver = _mode == ShipDriver.DriveMode.ClientDriver;
-            ProjectileCam.Stop();
             IsActive = false;
+            Plugin.Cleanup("Ship projectile camera", ProjectileCam.Stop);
 
             Ship lostShip = Ship;
             if (lostShip != null)
             {
                 ControlRegistry.Remove(lostShip);
-                KillCredit.End(lostShip);
+                Plugin.Cleanup("Ship credit", () => KillCredit.End(lostShip));
             }
-            _driver.Weapons.Release();
-            _driver.Throttle.Reset();
+            ReleaseDriver();
             Ship = null;
 
-            if (_driver != null)
-            {
-                UnityEngine.Object.Destroy(_driver);
-                _driver = null;
-            }
             if (lostShip != null)
             {
                 ShipInputs inputs = lostShip.GetInputs();
@@ -224,27 +239,25 @@ namespace PlayableVehicles
                     inputs.throttle = 0f;
                     inputs.steering = 0f;
                 }
-                if (_ai != null && _aiWasEnabled) _ai.enabled = true;
                 if (lostShip.rb != null && !lostShip.rb.isKinematic) lostShip.rb.interpolation = _origInterpolation;
             }
-            _ai = null;
-            _aiWasEnabled = false;
+            ShipAiControl.Restore(ref _ai);
 
             if (_hud != null)
             {
-                _hud.Hide();
+                Plugin.Cleanup("Ship HUD", _hud.Hide);
                 _hud = null;
             }
-            HudOverrides.Restore();
+            Plugin.Cleanup("Ship HUD restore", HudOverrides.Restore);
             if (_camera != null)
             {
-                _camera.Detach();
+                Plugin.Cleanup("Ship camera", _camera.Detach);
                 _camera = null;
             }
             if (_autopilot)
             {
                 _autopilot = false;
-                AircraftAutopilot.Disengage();
+                Plugin.Cleanup("Ship autopilot", AircraftAutopilot.Disengage);
             }
 
             CameraStateManager csm = SceneSingleton<CameraStateManager>.i;
@@ -271,43 +284,47 @@ namespace PlayableVehicles
             return GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null && !aircraft.disabled && !aircraft.HasEjected();
         }
 
+        private static void ReleaseDriver()
+        {
+            ShipDriver driver = _driver;
+            _driver = null;
+            if (driver == null) return;
+            driver.enabled = false;
+            Plugin.Cleanup("Ship weapons", driver.Weapons.Release);
+            Plugin.Cleanup("Ship throttle", driver.Throttle.Reset);
+            UnityEngine.Object.Destroy(driver);
+        }
+
         public static void Reset()
         {
             if (IsActive)
             {
-                ProjectileCam.Stop();
+                Plugin.Cleanup("Ship projectile camera", ProjectileCam.Stop);
                 Ship lost = Ship;
                 if (lost != null)
                 {
                     ControlRegistry.Remove(lost);
-                    KillCredit.End(lost);
+                    Plugin.Cleanup("Ship credit", () => KillCredit.End(lost));
                 }
-                _driver.Weapons.Release();
-                _driver.Throttle.Reset();
-                if (_driver != null)
-                {
-                    UnityEngine.Object.Destroy(_driver);
-                    _driver = null;
-                }
+                ReleaseDriver();
                 if (_hud != null)
                 {
-                    _hud.Hide();
+                    Plugin.Cleanup("Ship HUD", _hud.Hide);
                     _hud = null;
                 }
                 if (_camera != null)
                 {
-                    _camera.Detach();
+                    Plugin.Cleanup("Ship camera", _camera.Detach);
                     _camera = null;
                 }
                 if (_autopilot)
                 {
                     _autopilot = false;
-                    AircraftAutopilot.Disengage();
+                    Plugin.Cleanup("Ship autopilot", AircraftAutopilot.Disengage);
                 }
             }
             Ship = null;
-            _ai = null;
-            _aiWasEnabled = false;
+            ShipAiControl.Restore(ref _ai);
             IsActive = false;
             _mode = ShipDriver.DriveMode.Local;
             _returnToSpawnAt = -1f;
@@ -329,6 +346,12 @@ namespace PlayableVehicles
             }
 
             if (!IsActive) return;
+            if (GameManager.GetLocalAircraft(out Aircraft aircraft) && aircraft != null
+                && aircraft != _previousAircraft && !aircraft.disabled && !aircraft.HasEjected())
+            {
+                Exit("Aircraft spawned", false, true);
+                return;
+            }
             if (!CanDrive(Ship))
             {
                 Exit("Ship lost", true);
@@ -367,7 +390,7 @@ namespace PlayableVehicles
 
         public static void UpdateCamera()
         {
-            if (!IsActive || _camera == null) return;
+            if (!IsActive || _camera == null || CameraStateManager.cameraMode == CameraMode.selection) return;
             try
             {
                 _camera.UpdateCamera();

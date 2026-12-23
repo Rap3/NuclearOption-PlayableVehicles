@@ -141,7 +141,7 @@ namespace PlayableVehicles
             Grounded = false;
             Supported = false;
             Brake = 0f;
-            Vector3 velocity = _rb.velocity;
+            Vector3 velocity = _rb.linearVelocity;
             Vector3 carrierAngularVelocity = Vector3.zero;
             Rigidbody carrier = null;
             Plane surface;

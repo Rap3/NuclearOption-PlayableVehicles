@@ -8,10 +8,11 @@ namespace PlayableVehicles
         private const float ProjectileDistance = 0.25f;
         private const float ProjectileLookTau = 0.06f;
         private const float SightLookTau = 0.015f;
-        private const float TauIncDecay = 0.4f;
+        private const float ZoomTransitionSeconds = 0.4f;
 
         private readonly CameraRig _rig = new CameraRig();
         private readonly CameraShake _shake = new CameraShake();
+        private GroundCameraResponse _response;
         private static readonly ErrorThrottle StabilizerErrors = new ErrorThrottle("TurretController.StabilizeTurrets");
 
         private Unit _vehicle;
@@ -20,7 +21,6 @@ namespace PlayableVehicles
         private float _fovSmooth = 60f;
         private float _magnification = 1f;
         private bool _wasZoomed;
-        private bool _onOptic;
         private bool _wasOptic;
         private float _tauInc;
         private Vector3 _aimOrigin;
@@ -58,6 +58,25 @@ namespace PlayableVehicles
             _shake.Add(lowFreqShake, highFreqShake);
         }
 
+        public void SampleDrive(float speed, float verticalSpeed, bool grounded, float brake,
+            Vector3 forward, float mass, float dt)
+        {
+            if (!_projectileMode)
+                _response.Sample(speed, verticalSpeed, grounded, brake, forward, mass, dt);
+        }
+
+        public void StopDrive() => _response.StopDrive();
+
+        public void BodyImpact(Vector3 normal, float speed, float impulse)
+        {
+            if (!_projectileMode) _response.Collision(normal, speed, impulse);
+        }
+
+        public void PartDamaged(Vector3 towardPart, float lostHp)
+        {
+            if (!_projectileMode) _response.Damage(towardPart, lostHp);
+        }
+
         internal static VehicleCamera ActiveView
         {
             get
@@ -82,12 +101,20 @@ namespace PlayableVehicles
             if (_cam != null) _defaultFov = _cam.fieldOfView;
             _rig.Attach(vehicle, _cam);
             _shake.Attach(vehicle);
+            _response = default;
+            if (vehicle is GroundVehicle ground)
+            {
+                VehicleDefinition definition = ground.definition as VehicleDefinition;
+                _response.Attach(definition != null ? definition.vehicleType : VehicleType.TRUCK,
+                    ground.rb != null ? ground.rb.mass : definition != null ? definition.mass : 0f);
+            }
 
             IsZoomed = false;
             _fovSmooth = _defaultFov;
             _rollSmooth = 0f;
             _magnification = 1f;
             _wasZoomed = false;
+            _wasOptic = false;
             _tauInc = 0f;
             _hasAimOrigin = false;
             _projectileMode = false;
@@ -97,6 +124,7 @@ namespace PlayableVehicles
         public void ProjectileStarted(Vector3 initialVelocity)
         {
             _projectileMode = true;
+            _response.ResetMotion();
             _rig.ResetPivot();
             _hasAimOrigin = false;
             if (initialVelocity.sqrMagnitude < 1f) return;
@@ -119,6 +147,7 @@ namespace PlayableVehicles
             if (csm != null) csm.desiredFOV = _defaultFov;
 
             _shake.Detach();
+            _response = default;
             _rig.Detach();
             GunSight.RestoreOcclusion();
             GunSight.ResetCache();
@@ -146,15 +175,15 @@ namespace PlayableVehicles
 
             if (InputGate.MouseLookAllowed && !VehicleRadialMenu.IsOpen) _rig.ReadInput();
             IsZoomed = _rig.IsZoomed;
-            _onOptic = IsZoomed && !_rig.BinocularHeld && GunSight.HasOptic(_vehicle);
             _shake.Watch(_vehicle);
 
-            float dt = Mathf.Clamp(Time.deltaTime, 1e-4f, 0.05f);
+            float frameTime = Time.deltaTime;
+            float dt = Mathf.Clamp(frameTime, 0f, 0.05f);
 
             try
             {
-                VehicleDriver driver = VehicleSession.Driver;
-                if (driver != null) driver.Turrets.StabilizeTurrets(dt);
+                if (_vehicle is GroundVehicle && _vehicle == VehicleSession.Vehicle)
+                    VehicleSession.Driver?.Turrets.StabilizeTurrets(dt);
             }
             catch (Exception e)
             {
@@ -177,16 +206,23 @@ namespace PlayableVehicles
             {
                 _tauInc = Mathf.Max(_tauInc, ModConfig.CameraZoomTauInc.Value);
                 _wasZoomed = IsZoomed;
-                if (IsZoomed)
-                {
-                    _rig.ResetSightZoom();
-                }
             }
-            _tauInc = Mathf.MoveTowards(_tauInc, 0f, TauIncDecay * dt);
-            if (_onOptic != _wasOptic)
+            float decay = 0.4f;
+            if (_vehicle is GroundVehicle)
             {
-                _wasOptic = _onOptic;
-                if (_onOptic) GunSight.ApplyOcclusion(_vehicle);
+                _tauInc = Mathf.Min(_tauInc, ModConfig.CameraZoomTauInc.Value);
+                decay = ModConfig.CameraZoomTauInc.Value / ZoomTransitionSeconds;
+            }
+            _tauInc = Mathf.MoveTowards(_tauInc, 0f, decay * dt);
+            Vector3 sightPos = default;
+            bool onOptic = !projectile && IsZoomed && !_rig.BinocularHeld &&
+                GunSight.TryGetOpticPoint(_vehicle, out sightPos);
+            if (onOptic != _wasOptic)
+            {
+                _rig.ResetOptic();
+                if (_vehicle is GroundVehicle) _rig.ResetClearance();
+                _wasOptic = onOptic;
+                if (onOptic) GunSight.ApplyOcclusion(_vehicle);
                 else GunSight.RestoreOcclusion();
             }
 
@@ -195,8 +231,10 @@ namespace PlayableVehicles
             {
                 baseFov += Mathf.Clamp01(shipForFov.speed / 25f) * 4.5f;
             }
-            float zoomFov = SightFov(_rig.SightZoom);
-            _fovSmooth = Approach(_fovSmooth, IsZoomed ? zoomFov : baseFov, ModConfig.CameraZoomTau.Value, dt);
+            float targetFov = IsZoomed ? SightFov(_rig.SightZoom) : baseFov;
+            _fovSmooth = _vehicle is GroundVehicle
+                ? CameraZoom.StepFov(_fovSmooth, targetFov, dt, ModConfig.CameraZoomTau.Value)
+                : Approach(_fovSmooth, targetFov, ModConfig.CameraZoomTau.Value, dt);
             _cam.fieldOfView = _fovSmooth;
             _magnification = _defaultFov > 1f
                 ? Mathf.Tan(_defaultFov * Mathf.Deg2Rad * 0.5f) / Mathf.Max(Mathf.Tan(_fovSmooth * Mathf.Deg2Rad * 0.5f), 1e-4f)
@@ -213,14 +251,14 @@ namespace PlayableVehicles
                 : IsZoomed
                     ? SightLookTau
                     : Mathf.Max(ModConfig.CameraLookTau.Value + _tauInc, 1e-4f);
-            Vector3 forward = _rig.SmoothLook(wishDir, lookTau, dt);
+            Vector3 forward = _rig.SmoothLook(wishDir, lookTau, dt, projectile, onOptic);
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             if (right.sqrMagnitude < 1e-6f) right = Vector3.right;
             right.Normalize();
             Vector3 up = Vector3.Cross(forward, right);
 
             float wishRoll = 0f;
-            if (!_onOptic && !projectile && _vehicle is Ship shipForRoll && ModConfig.ShipCameraRoll.Value)
+            if (!onOptic && !projectile && _vehicle is Ship shipForRoll && ModConfig.ShipCameraRoll.Value)
             {
                 float yawRate = shipForRoll.rb != null ? shipForRoll.rb.angularVelocity.y * Mathf.Rad2Deg : 0f;
                 float hullRoll = Mathf.Asin(Mathf.Clamp(Vector3.Dot(shipForRoll.transform.right, Vector3.up), -1f, 1f)) * Mathf.Rad2Deg;
@@ -229,7 +267,7 @@ namespace PlayableVehicles
             _rollSmooth = Approach(_rollSmooth, wishRoll, 0.35f, dt);
             Vector3 rolledUp = Mathf.Abs(_rollSmooth) > 0.01f ? (Quaternion.AngleAxis(_rollSmooth, forward) * up) : up;
 
-            Vector3 pivot = _rig.Pivot(dt);
+            Vector3 pivot = _rig.Pivot(dt, frameTime);
             bool bridge = _rig.IsShip && _rig.BridgeView && !IsZoomed && !projectile;
             Vector3 position;
             Quaternion rotation;
@@ -244,8 +282,8 @@ namespace PlayableVehicles
             }
             else if (IsZoomed)
             {
-                Vector3 sightPos = default;
-                bool onOptic = _onOptic && GunSight.TryGetOpticPoint(_vehicle, out sightPos);
+                if (onOptic && _vehicle is GroundVehicle)
+                    sightPos = _rig.GroundOpticPosition(sightPos, frameTime);
                 position = onOptic ? sightPos : (_rig.IsShip && _rig.BridgeView ? _rig.BridgePosition(dt) : _rig.ThirdPersonPosition(pivot, forward, up, dt));
                 rotation = Quaternion.LookRotation(forward, rolledUp);
                 aimOrigin = position;
@@ -256,12 +294,9 @@ namespace PlayableVehicles
             {
                 position = bridge ? _rig.BridgePosition(dt) : _rig.ThirdPersonPosition(pivot, forward, up, dt);
                 rotation = Quaternion.LookRotation(forward, rolledUp);
-                if (!_hasAimOrigin)
-                {
-                    _aimOrigin = position;
-                    _hasAimOrigin = true;
-                }
-                _aimOrigin = Approach(_aimOrigin, position, ModConfig.CameraAimTau.Value, dt);
+                _aimOrigin = _vehicle is GroundVehicle || !_hasAimOrigin
+                    ? position : Approach(_aimOrigin, position, ModConfig.CameraAimTau.Value, dt);
+                _hasAimOrigin = true;
                 aimOrigin = _aimOrigin;
             }
 
@@ -270,6 +305,12 @@ namespace PlayableVehicles
 
             float fovRatio = _defaultFov > 1f ? Mathf.Clamp(_fovSmooth / _defaultFov, 0.01f, 1f) : 1f;
             _shake.Tick(dt, fovRatio, out Quaternion shakeRotation, out Vector3 shakeOffset);
+            if (_vehicle is GroundVehicle && !projectile)
+            {
+                Vector3 body = _response.Step(frameTime, forward, right,
+                    ModConfig.ShakeScale.Value, ModConfig.ShakeMaxDegrees.Value) * fovRatio;
+                if (body.sqrMagnitude > 1e-10f) shakeRotation = Quaternion.Euler(body) * shakeRotation;
+            }
             ApplyPose(position + rotation * shakeOffset, rotation * shakeRotation);
         }
 

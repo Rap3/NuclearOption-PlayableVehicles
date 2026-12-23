@@ -97,6 +97,8 @@ namespace PlayableVehicles
             rect.offsetMax = Vector2.zero;
         }
 
+        public override void Dispose() => _shape.Dispose();
+
         public override void Refresh(HudContext context)
         {
             Ship ship = context.Ship;
@@ -158,7 +160,8 @@ namespace PlayableVehicles
             ShipWeapons.Mode turretMode = weapons != null ? weapons.TurretMode : ShipWeapons.Mode.Engage;
             string mode = autoStop
                 ? "AUTOSTOP"
-                : "TURRETS " + turretMode.ToString().ToUpperInvariant();
+                : turretMode == ShipWeapons.Mode.Hold ? "TURRETS HOLD"
+                : turretMode == ShipWeapons.Mode.Defense ? "TURRETS DEFENSE" : "TURRETS ENGAGE";
             if (_mode.text != mode) _mode.text = mode;
             _mode.color = autoStop ? HudStyle.Warning
                 : turretMode == ShipWeapons.Mode.Hold ? HudStyle.Dim

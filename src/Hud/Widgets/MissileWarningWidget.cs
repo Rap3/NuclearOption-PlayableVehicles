@@ -44,6 +44,7 @@ namespace PlayableVehicles
         private Material _markerMaterial;
         private GameObject _audio;
         private AudioSource _alarmSource;
+        private bool _alarmPaused;
         private TMPro.TextMeshProUGUI _overflowText;
         private float _nextCheck;
         private float _nextOneShotAt;
@@ -85,10 +86,18 @@ namespace PlayableVehicles
         public override void Tick(HudContext context)
         {
             bool paused = GameplayUI.GameIsPaused;
-            if (_alarmSource != null)
+            if (_alarmSource != null && _alarmSource.isActiveAndEnabled)
             {
-                if (paused && _alarmSource.isPlaying) _alarmSource.Pause();
-                else if (!paused && !_alarmSource.isPlaying && _alarmSource.time > 0f) _alarmSource.UnPause();
+                if (paused && !_alarmPaused && _alarmSource.isPlaying)
+                {
+                    _alarmSource.Pause();
+                    _alarmPaused = true;
+                }
+                else if (!paused && _alarmPaused)
+                {
+                    _alarmSource.UnPause();
+                    _alarmPaused = false;
+                }
             }
             if (paused || Time.time < _nextCheck) return;
             _nextCheck = Time.time + CheckInterval;
@@ -188,7 +197,7 @@ namespace PlayableVehicles
 
         private void UpdateAlarms()
         {
-            if (_alarmSource == null) return;
+            if (_alarmSource == null || !_alarmSource.isActiveAndEnabled) return;
             AudioClip bestClip = null;
             int bestIndex = int.MaxValue;
             foreach (Threat threat in _threats)
@@ -205,13 +214,12 @@ namespace PlayableVehicles
             if (bestClip == null)
             {
                 if (_alarmSource.isPlaying) _alarmSource.Stop();
-                _alarmSource.time = 0f;
                 return;
             }
             if (_alarmSource.clip != bestClip)
             {
+                _alarmSource.Stop();
                 _alarmSource.clip = bestClip;
-                _alarmSource.time = 0f;
                 _alarmSource.Play();
             }
             else if (!_alarmSource.isPlaying)
@@ -313,6 +321,7 @@ namespace PlayableVehicles
             _threats.Clear();
             _unknown.Clear();
             _alarms.Clear();
+            _alarmPaused = false;
             if (_audio != null) Object.Destroy(_audio);
         }
     }

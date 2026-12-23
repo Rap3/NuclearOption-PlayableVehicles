@@ -120,7 +120,7 @@ namespace PlayableVehicles
             rect.sizeDelta = new Vector2(Mathf.Max(panel.Root.sizeDelta.x * 1.5f, 300f), Mathf.Max(panel.Status.rectTransform.rect.height, 24f));
             rect.anchoredPosition = new Vector2(0f, -4f);
             hint.alignment = TextAlignmentOptions.Center;
-            hint.enableWordWrapping = false;
+            hint.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             hint.overflowMode = TextOverflowModes.Overflow;
             hint.text = "this vehicle can't capture";
             hint.color = HudStyle.Warning;

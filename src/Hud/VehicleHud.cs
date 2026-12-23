@@ -66,6 +66,7 @@ namespace PlayableVehicles
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
+            _root.AddComponent<HudOverlay>();
 
             var rootRect = (RectTransform)_root.transform;
 
@@ -183,7 +184,7 @@ namespace PlayableVehicles
             if (!visible) return;
 
             _context.Camera = camera;
-            _context.ScaleFactor = _canvas.scaleFactor > 0.01f ? _canvas.scaleFactor : 1f;
+            _context.ScaleFactor = HudOverlay.Align(_canvas);
             bool projectileCam = ProjectileCam.IsActive;
             for (int i = 0; i < _widgets.Count; i++)
             {

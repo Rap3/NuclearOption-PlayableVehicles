@@ -100,6 +100,14 @@ namespace PlayableVehicles
         public static ConfigEntry<float> FriendlyIconRange { get; private set; }
         public static ConfigEntry<float> EnemyIconRange { get; private set; }
 
+        public static void Unbind()
+        {
+            if (UnitBlacklist != null) UnitBlacklist.SettingChanged -= NetBridge.MarkServerRulesChanged;
+            if (VehiclePriceOverrides != null) VehiclePriceOverrides.SettingChanged -= NetBridge.MarkServerRulesChanged;
+            if (VehiclePriceMultiplier != null) VehiclePriceMultiplier.SettingChanged -= NetBridge.MarkServerRulesChanged;
+            if (ApplyMultiplierToCustomPrices != null) ApplyMultiplierToCustomPrices.SettingChanged -= NetBridge.MarkServerRulesChanged;
+        }
+
         public static void Bind(ConfigFile config)
         {
             ToggleKey = config.Bind("Controls", "ToggleKey", KeyCode.F7,
@@ -268,7 +276,7 @@ namespace PlayableVehicles
             new ConfigDescription("Binocular magnification while held (mouse wheel zooms from here up to SightZoomMax)",
             new AcceptableValueRange<float>(1f, 10f)));
             ShakeScale = config.Bind("Camera", "ShakeScale", 1f,
-                new ConfigDescription("Camera shake from shots, hits and nearby explosions (0 - no shake)",
+                new ConfigDescription("Camera shake from shots, hits, explosions, collisions, landings and hard braking (0 - no shake)",
                     new AcceptableValueRange<float>(0f, 2f)));
             CameraMaxLookUp = config.Bind("Camera", "MaxLookUp", 80f,
                 new ConfigDescription("How high you can look (and aim) above the horizon, degrees. " +
@@ -281,7 +289,7 @@ namespace PlayableVehicles
                 new ConfigDescription("Camera turn smoothing, seconds (0 - instant turn; too large feels sluggish)",
                     new AcceptableValueRange<float>(0f, 0.3f)));
             CameraAimTau = config.Bind("Camera", "AimTau", 0.12f,
-                new ConfigDescription("Aim point stabilisation, seconds (larger - steadier marker, but it lags the hull)",
+                new ConfigDescription("Aim stabilisation, seconds. On ground vehicles controls how quickly the camera compensates for sustained climbs and descents",
                     new AcceptableValueRange<float>(0.02f, 0.5f)));
             CameraTau = config.Bind("Camera", "Tau", 0.07f,
                 new ConfigDescription("Camera position smoothing time, seconds (larger - heavier, lazier camera)",

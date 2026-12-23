@@ -69,7 +69,7 @@ namespace PlayableVehicles
             TextMeshProUGUI label = HudStyle.CreateText(name, _area, new Vector2(0f, 1f),
                 new Vector2(x, y), new Vector2(width, height), size, alignment);
             label.rectTransform.pivot = new Vector2(0f, 0.5f);
-            label.enableWordWrapping = false;
+            label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Ellipsis;
             label.text = text;
             return label;

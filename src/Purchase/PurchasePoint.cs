@@ -33,9 +33,15 @@ namespace PlayableVehicles
             Fob = fob;
         }
 
+        public static VehicleDepot DepotFor(Unit unit)
+        {
+            if (unit == null || !unit.TryGetComponent(out VehicleDepot depot)) return null;
+            return depot.attachedUnit == unit ? depot : null;
+        }
+
         public static PurchasePoint Of(VehicleDepot depot)
         {
-            if (depot == null) return null;
+            if (depot == null || depot.attachedUnit == null) return null;
             if (!_cache.TryGetValue(depot, out PurchasePoint point)) _cache[depot] = point = new PurchasePoint(depot, null, null, null);
             return point;
         }
@@ -76,13 +82,13 @@ namespace PlayableVehicles
         public bool IsShip => Ship != null;
         public bool IsFob => Fob != null;
 
-        public uint Id => Depot != null ? Depot.persistentID.Id : Airbase != null ? Airbase.NetId : Ship != null ? Ship.persistentID.Id : Fob != null ? Fob.persistentID.Id : 0u;
+        public uint Id => Depot != null ? Depot.attachedUnit.persistentID.Id : Airbase != null ? Airbase.NetId : Ship != null ? Ship.persistentID.Id : Fob != null ? Fob.persistentID.Id : 0u;
 
         public static PurchasePoint Resolve(PointKind kind, uint id)
         {
             if (kind == PointKind.Depot)
             {
-                return UnitRegistry.TryGetUnit(new PersistentID?(new PersistentID { Id = id }), out Unit unit) ? Of(unit as VehicleDepot) : null;
+                return UnitRegistry.TryGetUnit(new PersistentID?(new PersistentID { Id = id }), out Unit unit) ? Of(DepotFor(unit)) : null;
             }
             if (kind == PointKind.Ship)
             {
@@ -99,13 +105,13 @@ namespace PlayableVehicles
             return null;
         }
 
-        public bool Alive => Depot != null ? !Depot.disabled : Airbase != null ? !Airbase.disabled : Ship != null ? !Ship.disabled : Fob != null && !Fob.disabled;
+        public bool Alive => Depot != null ? Depot.attachedUnit != null && !Depot.Disabled : Airbase != null ? !Airbase.disabled : Ship != null ? !Ship.disabled : Fob != null && !Fob.disabled;
 
         public string Name
         {
             get
             {
-                if (Depot != null) return Depot.unitName;
+                if (Depot != null) return Depot.attachedUnit.unitName;
                 if (Ship != null) return Ship.unitName;
                 if (Fob != null) return "FOB";
                 if (Airbase != null && Airbase.SavedAirbase != null && !string.IsNullOrEmpty(Airbase.SavedAirbase.DisplayName)) return Airbase.SavedAirbase.DisplayName;
@@ -113,7 +119,7 @@ namespace PlayableVehicles
             }
         }
 
-        public string SortKey => Depot != null ? "1" + Depot.UniqueName
+        public string SortKey => Depot != null ? "1" + Depot.attachedUnit.UniqueName
             : Ship != null ? "2" + Ship.unitName
             : Fob != null ? "3" + Fob.persistentID.Id
             : Airbase != null && Airbase.SavedAirbase != null ? "0" + Airbase.SavedAirbase.UniqueName : "";
@@ -158,16 +164,23 @@ namespace PlayableVehicles
         public bool IsOwn(FactionHQ hq)
         {
             if (hq == null || !Alive) return false;
-            if (Depot != null) return Depot.NetworkHQ == hq;
+            if (Depot != null) return Depot.attachedUnit.NetworkHQ == hq;
             if (Ship != null) return Ship.NetworkHQ == hq && IsLandingShip(Ship);
             if (Fob != null) return Fob.NetworkHQ == hq && FobSystem.IsFob(Fob);
             return !Airbase.AttachedAirbase && Airbase.CurrentHQ == hq;
         }
 
-        public bool InSellRange(Vector3 position)
+        public Transform SaleAnchor(bool naval) => naval && Airbase != null
+            ? (Airbase.center != null ? Airbase.center : Airbase.transform) : Anchor;
+
+        public float SaleRadius(bool naval) => naval ? NavalSpots.MaxRadius : SellRadius;
+
+        public bool InSellRange(Vector3 position, bool naval)
         {
-            Transform anchor = Anchor;
-            return anchor != null && (position - anchor.position).sqrMagnitude <= SellRadius * SellRadius;
+            Transform anchor = SaleAnchor(naval);
+            if (anchor == null) return false;
+            Vector3 delta = position - anchor.position;
+            return SaleMath.InRange(delta.x, delta.y, delta.z, SaleRadius(naval), naval);
         }
 
         public static List<PurchasePoint> AllOwn(FactionHQ hq)
@@ -179,17 +192,17 @@ namespace PlayableVehicles
                 PurchasePoint point = Of(airbase);
                 if (point != null && point.IsOwn(hq)) points.Add(point);
             }
-            foreach (VehicleDepot depot in Object.FindObjectsOfType<VehicleDepot>())
+            foreach (VehicleDepot depot in Object.FindObjectsByType<VehicleDepot>(UnityEngine.FindObjectsSortMode.InstanceID))
             {
                 PurchasePoint point = Of(depot);
                 if (point != null && point.IsOwn(hq)) points.Add(point);
             }
-            foreach (Ship ship in Object.FindObjectsOfType<Ship>())
+            foreach (Ship ship in Object.FindObjectsByType<Ship>(UnityEngine.FindObjectsSortMode.InstanceID))
             {
                 PurchasePoint point = Of(ship);
                 if (point != null && point.IsOwn(hq)) points.Add(point);
             }
-            foreach (Building building in Object.FindObjectsOfType<Building>())
+            foreach (Building building in Object.FindObjectsByType<Building>(UnityEngine.FindObjectsSortMode.InstanceID))
             {
                 PurchasePoint point = Of(building);
                 if (point != null && point.IsOwn(hq)) points.Add(point);

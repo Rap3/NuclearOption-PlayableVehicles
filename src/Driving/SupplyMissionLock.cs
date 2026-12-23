@@ -33,7 +33,7 @@ namespace PlayableVehicles
                 foreach (KeyValuePair<Rearmer, bool> pair in _locked)
                 {
                     Rearmer rearmer = pair.Key;
-                    if (rearmer == null || rearmer.Unit == null || !ControlRegistry.IsControlled(rearmer.Unit)) _released.Add(rearmer);
+                    if (rearmer == null || rearmer.attachedUnit == null || !ControlRegistry.IsControlled(rearmer.attachedUnit)) _released.Add(rearmer);
                     else if (rearmer.AvailableForMission) rearmer.AvailableForMission = false;
                 }
                 foreach (Rearmer rearmer in _released)
@@ -52,7 +52,7 @@ namespace PlayableVehicles
                 if (rearmers == null) continue;
                 foreach (Rearmer rearmer in rearmers)
                 {
-                    if (rearmer != null && rearmer.Unit is GroundVehicle && !_locked.ContainsKey(rearmer) && ControlRegistry.IsControlled(rearmer.Unit))
+                    if (rearmer != null && rearmer.attachedUnit is GroundVehicle && !_locked.ContainsKey(rearmer) && ControlRegistry.IsControlled(rearmer.attachedUnit))
                     {
                         LockRearmer(rearmer);
                     }
@@ -73,7 +73,7 @@ namespace PlayableVehicles
             _locked.Add(rearmer, rearmer.AvailableForMission);
             rearmer.AvailableForMission = false;
 
-            FactionHQ hq = rearmer.Unit != null ? rearmer.Unit.NetworkHQ : null;
+            FactionHQ hq = rearmer.attachedUnit != null ? rearmer.attachedUnit.NetworkHQ : null;
             List<RearmMissionController.RearmMission> missions = hq != null && hq.RearmMissionController != null ? hq.RearmMissionController.Missions : null;
             if (missions == null) return;
             foreach (RearmMissionController.RearmMission mission in missions)

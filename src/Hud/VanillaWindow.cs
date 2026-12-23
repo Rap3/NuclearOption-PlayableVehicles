@@ -206,7 +206,7 @@ namespace PlayableVehicles
         {
             if (_root == null || !_root.activeSelf) return;
             _root.SetActive(false);
-            if (!AnyOpen && Object.FindObjectOfType<AircraftSelectionMenu>() == null) CursorManager.SetFlag(CursorFlags.SelectionMenu, false);
+            if (!AnyOpen && Object.FindFirstObjectByType<AircraftSelectionMenu>() == null) CursorManager.SetFlag(CursorFlags.SelectionMenu, false);
         }
 
         public void Destroy()

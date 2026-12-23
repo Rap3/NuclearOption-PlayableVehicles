@@ -53,8 +53,7 @@ namespace PlayableVehicles
         public static void Request(PurchasePoint point, VehicleDefinition definition, bool deploy = false)
         {
             if (_pending || point == null || definition == null) return;
-            int index = VehicleShop.IndexOf(definition);
-            if (index < 0 || index > ushort.MaxValue) return;
+            if (VehicleShop.IndexOf(definition) < 0) return;
 
             if (NetBridge.IsServer)
             {
@@ -70,49 +69,59 @@ namespace PlayableVehicles
                 return;
             }
 
+            if (!CanRequestByKey(definition, deploy)) return;
             uint id = BeginPurchase(point, deploy, false);
-            NetBridge.SendToServer(new PvPurchaseRequest { RequestId = id, PointKind = point.Kind, PointId = point.Id, VehicleIndex = (ushort)index, Deploy = deploy }, Channel.Reliable);
+            NetBridge.SendToServer(new PvPurchaseRequest { RequestId = id, PointKind = point.Kind, PointId = point.Id, JsonKey = definition.jsonKey, Deploy = deploy }, Channel.Reliable);
         }
 
-        public static void Sell(PurchasePoint point, GroundVehicle vehicle)
+        private static uint? _saleId;
+        private static float _saleDeadline;
+        public static bool SalePending => _saleId.HasValue && Time.unscaledTime < _saleDeadline;
+        public static void Sell(PurchasePoint point, Unit vehicle, float expectedRefund)
         {
-            if (point == null || vehicle == null) return;
+            if (point == null || vehicle == null || SalePending) return;
             if (NetBridge.IsServer)
             {
                 GameManager.GetLocalPlayer(out Player player);
-                VehicleShop.Result result = PurchaseServer.TrySell(player, point, vehicle, out float refund);
-                OnSold(result, vehicle.definition as VehicleDefinition, refund);
+                VehicleShop.Result result = PurchaseServer.TrySell(player, point, vehicle, expectedRefund, out float refund);
+                OnSold(result, vehicle.definition, refund);
                 return;
             }
             if (!ClientLink.CanSendRequests()) return;
-            NetBridge.SendToServer(new PvSellRequest { VehicleId = vehicle.persistentID.Id, PointKind = point.Kind, PointId = point.Id }, Channel.Reliable);
+            _saleId = vehicle.persistentID.Id;
+            _saleDeadline = Time.unscaledTime + 6f;
+            NetBridge.SendToServer(new PvSellRequest { ExpectedRefund = expectedRefund, VehicleId = vehicle.persistentID.Id, PointKind = point.Kind, PointId = point.Id }, Channel.Reliable);
         }
 
         public static void OnSellReply(INetworkPlayer _, PvSellReply message)
         {
-            VehicleDefinition definition = UnitRegistry.TryGetUnit(new PersistentID?(new PersistentID { Id = message.VehicleId }), out Unit unit) ? unit.definition as VehicleDefinition : null;
+            if (_saleId != message.VehicleId) return;
+            _saleId = null;
+            UnitDefinition definition = UnitRegistry.TryGetUnit(new PersistentID { Id = message.VehicleId }, out Unit unit) && unit != null ? unit.definition : null;
             OnSold(message.Result, definition, message.Refund);
         }
 
-        private static void OnSold(VehicleShop.Result result, VehicleDefinition definition, float refund)
+        private static void OnSold(VehicleShop.Result result, UnitDefinition definition, float refund)
         {
-            string text = VehicleShop.Describe(result, definition);
-            if (result == VehicleShop.Result.Sold) text += ": +" + UnitConverter.ValueReading(refund);
+            SaleRoster.Reset();
+            string text = result == VehicleShop.Result.Sold
+                ? (definition != null ? definition.unitName : "Vehicle") + " sold: +" + UnitConverter.ValueReading(refund)
+                : VehicleShop.Describe(result, definition as VehicleDefinition);
             ModLog.Notify(text);
+            if (result != VehicleShop.Result.Sold) VehicleSelectionMenu.ShowNotice(text);
         }
 
         public static void OnReply(INetworkPlayer _, PvPurchaseReply message)
         {
             if (!FinishPurchase(message.RequestId, false, out Purchase purchase, out bool late)) return;
-            VehicleShop.TryGet(message.VehicleIndex, out VehicleDefinition definition);
+            VehicleDefinition definition = CapabilityCatalog.Resolve<VehicleDefinition>(message.JsonKey);
             OnResult(purchase.Kind, purchase.PointId, message.Result, definition, message.Wait, message.VehicleId, purchase.Deploy, late);
         }
 
         public static void RequestShip(PurchasePoint point, ShipDefinition definition, bool deploy = false)
         {
             if (_pending || point == null || !point.IsAirbase || definition == null) return;
-            int index = ShipShop.IndexOf(definition);
-            if (index < 0 || index > ushort.MaxValue) return;
+            if (ShipShop.IndexOf(definition) < 0) return;
 
             if (NetBridge.IsServer)
             {
@@ -128,15 +137,24 @@ namespace PlayableVehicles
                 return;
             }
 
+            if (!CanRequestByKey(definition, deploy)) return;
             uint id = BeginPurchase(point, deploy, true);
-            NetBridge.SendToServer(new PvShipPurchaseRequest { RequestId = id, AirbaseId = point.Id, ShipIndex = (ushort)index, Deploy = deploy }, Channel.Reliable);
+            NetBridge.SendToServer(new PvShipPurchaseRequest { RequestId = id, AirbaseId = point.Id, JsonKey = definition.jsonKey, Deploy = deploy }, Channel.Reliable);
         }
 
         public static void OnShipReply(INetworkPlayer _, PvShipPurchaseReply message)
         {
             if (!FinishPurchase(message.RequestId, true, out Purchase purchase, out bool late)) return;
-            ShipShop.TryGet(message.ShipIndex, out ShipDefinition definition);
+            ShipDefinition definition = CapabilityCatalog.Resolve<ShipDefinition>(message.JsonKey);
             OnShipResult(purchase.Kind, purchase.PointId, message.Result, definition, message.Wait, message.ShipId, purchase.Deploy, late);
+        }
+
+        private static bool CanRequestByKey<T>(T definition, bool deploy) where T : UnitDefinition
+        {
+            if (CapabilityCatalog.Resolve<T>(definition.jsonKey) == definition) return true;
+            ModLog.Notify("Cannot purchase this unit online: missing or ambiguous catalog key");
+            if (deploy) DeployFailed();
+            return false;
         }
 
         private static uint BeginPurchase(PurchasePoint point, bool deploy, bool isShip)
@@ -193,6 +211,8 @@ namespace PlayableVehicles
 
         public static void Reset()
         {
+            SaleRoster.Reset();
+            _saleId = null;
             _requests.Clear();
             _pending = false;
             _pendingDeploy = false;

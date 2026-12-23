@@ -55,7 +55,7 @@ namespace PlayableVehicles
 
         private static void HideMfd()
         {
-            VirtualMFD mfd = Object.FindObjectOfType<VirtualMFD>();
+            VirtualMFD mfd = Object.FindFirstObjectByType<VirtualMFD>();
             if (mfd == null) return;
             mfd.ToggleAllButtons(false);
             mfd.HideAllLeftScreens();

@@ -75,10 +75,21 @@ namespace PlayableVehicles
 
         public void Tick(float left, float right)
         {
-            if (!Active) return;
             float dt = Time.deltaTime;
-            Scroll(_sideMaterials[0], left * ScrollPerMeter * dt);
-            Scroll(_sideMaterials[1], right * ScrollPerMeter * dt);
+            Advance(left * dt, right * dt);
+        }
+
+        public void Tick(TrackedDrive drive)
+        {
+            Vector2 distance = drive.ConsumeTravel((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+            Advance(distance.x, distance.y);
+        }
+
+        private void Advance(float leftMeters, float rightMeters)
+        {
+            if (!Active) return;
+            Scroll(_sideMaterials[0], leftMeters * ScrollPerMeter);
+            Scroll(_sideMaterials[1], rightMeters * ScrollPerMeter);
         }
 
         private static void Scroll(Material[] materials, float delta)

@@ -17,6 +17,7 @@ namespace PlayableVehicles
         private const float BodyMargin = 2f;
         private const float ProbeHeight = 120f;
         private const float MinAboveSea = 0.5f;
+        private const float MaxDeviation = 0.15f;
 
         private static readonly Collider[] _overlap = new Collider[16];
         private static readonly int GroundMask = BuildGroundMask();
@@ -59,18 +60,25 @@ namespace PlayableVehicles
                     if (!Ground(flat, out RaycastHit ground) || ground.normal.y < cos) continue;
                     if (NearRunway(airbase, ground.point, runwayClearance) || NearTaxiway(airbase, ground.point, taxiClearance)) continue;
 
-                    Vector3 forward = Vector3.ProjectOnPlane(ground.point - center, Vector3.up);
-                    if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
-                    Quaternion rot = Quaternion.LookRotation(forward.normalized, Vector3.up);
+                    Vector3 forward = SpawnPlane.Forward(ground.point - center, ground.normal);
+                    Quaternion rot = Quaternion.LookRotation(forward, ground.normal);
                     if (Occupied(ground, rot, definition)) continue;
+                    Vector3 along = rot * Vector3.forward * (definition.length * 0.5f);
+                    Vector3 across = rot * Vector3.right * (definition.width * 0.5f);
+                    if (!Supported(ground.point + along + across, cos) || !Supported(ground.point + along - across, cos)
+                        || !Supported(ground.point - along + across, cos) || !Supported(ground.point - along - across, cos)) continue;
 
-                    position = ground.point;
+                    position = ground.point + Vector3.up * SpawnPlane.HeightCorrection(definition.spawnOffset.y, ground.normal.y);
                     rotation = rot;
                     return true;
                 }
             }
             return false;
         }
+
+        private static bool Supported(Vector3 corner, float cos)
+            => Ground(corner, out RaycastHit hit) && hit.normal.y >= cos
+                && Mathf.Abs(hit.point.y - corner.y) <= MaxDeviation;
 
         private static bool Ground(Vector3 flat, out RaycastHit ground)
         {
@@ -100,7 +108,7 @@ namespace PlayableVehicles
         {
             RoadNetwork taxi = GameAccess.AirbaseTaxiNetwork != null ? GameAccess.AirbaseTaxiNetwork(airbase) : null;
             if (taxi == null || !taxi.Exists()) return false;
-            if (!taxi.TryGetNearestPoint(point.ToGlobalPosition(), out GlobalPosition nearest, out _)) return false;
+            if (!taxi.TryGetNearestPoint(point.ToGlobalPosition(), out GlobalPosition nearest, out _, out _)) return false;
             Vector3 offset = Vector3.ProjectOnPlane(nearest.ToLocalPosition() - point, Vector3.up);
             return offset.sqrMagnitude < clearance * clearance;
         }
@@ -108,7 +116,7 @@ namespace PlayableVehicles
         private static bool Occupied(RaycastHit ground, Quaternion rotation, VehicleDefinition definition)
         {
             Vector3 half = new Vector3(definition.width * 0.5f + BodyMargin, Mathf.Max(definition.height, 2f) * 0.5f, definition.length * 0.5f + BodyMargin);
-            Vector3 center = ground.point + Vector3.up * (half.y + 0.5f);
+            Vector3 center = ground.point + ground.normal * (half.y + 0.5f);
             int count = Physics.OverlapBoxNonAlloc(center, half, _overlap, rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
@@ -118,5 +126,18 @@ namespace PlayableVehicles
             }
             return false;
         }
+    }
+
+    internal static class SpawnPlane
+    {
+        public static Vector3 Forward(Vector3 direction, Vector3 normal)
+        {
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.01f) direction = Vector3.forward;
+            direction.y = -Vector3.Dot(direction, normal) / normal.y;
+            return direction.normalized;
+        }
+
+        public static float HeightCorrection(float offset, float normalY) => offset * (1f / normalY - 1f);
     }
 }

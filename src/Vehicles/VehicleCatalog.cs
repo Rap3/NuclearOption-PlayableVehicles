@@ -9,13 +9,14 @@ namespace PlayableVehicles
     {
         private static GameObject _holder;
         private static readonly Dictionary<VehicleDefinition, GameObject> _vanilla = new Dictionary<VehicleDefinition, GameObject>();
+        private static readonly Dictionary<VehicleDefinition, GameObject> _installed = new Dictionary<VehicleDefinition, GameObject>();
         private static float _nextTry;
 
         public static bool Installed { get; private set; }
 
         public static void Install(Encyclopedia encyclopedia)
         {
-            if (encyclopedia == null || encyclopedia.vehicles == null) return;
+            if (encyclopedia == null) return;
             if (_holder == null)
             {
                 _holder = new GameObject("PlayableVehicles.VehiclePrefabs");
@@ -25,39 +26,76 @@ namespace PlayableVehicles
             }
 
             int replaced = 0;
-            foreach (VehicleDefinition definition in encyclopedia.vehicles)
+            if (encyclopedia.vehicles != null)
             {
-                if (Process(definition)) replaced++;
+                foreach (VehicleDefinition definition in encyclopedia.vehicles)
+                {
+                    if (Process(definition)) replaced++;
+                }
             }
             Installed = true;
             if (replaced > 0) ModLog.Info("Vehicle catalog: " + replaced + " vehicle prefabs replaced with the mod's");
-            VehicleAccess.ExportUnitsList(encyclopedia);
+            CapabilityCatalog.UpdateReport(encyclopedia);
         }
 
         private static bool Process(VehicleDefinition definition)
         {
-            if (definition == null || definition.unitPrefab == null || _vanilla.ContainsKey(definition)) return false;
+            if (definition == null || definition.unitPrefab == null) return false;
+            GameObject vanilla = definition.unitPrefab;
+            if (_installed.TryGetValue(definition, out var previous) && previous == vanilla) return false;
+            if (vanilla.GetComponent<PvVehicle>() != null) return false;
+            GameObject prefab = null;
             try
             {
-                GameObject vanilla = definition.unitPrefab;
-                GameObject prefab = Object.Instantiate(vanilla, _holder.transform);
+                prefab = Object.Instantiate(vanilla, _holder.transform);
                 prefab.name = vanilla.name;
-                prefab.AddComponent<PvVehicle>().Definition = definition;
-                if (DriveSpec.Has(prefab.name) && prefab.GetComponent<GroundVehicle>() != null)
+                var marker = prefab.AddComponent<PvVehicle>();
+                marker.Definition = definition;
+                var vehicle = prefab.GetComponent<GroundVehicle>();
+                if (vehicle != null && prefab.name == "Aryx_MC260_HLT-M")
                 {
-                    TuneRecoil(prefab);
-                    prefab.AddComponent<GroundAiDriver>();
-                    prefab.AddComponent<RemoteVehicleVisuals>();
+                    Rearmer rearmer = prefab.GetComponent<Rearmer>();
+                    if (rearmer != null && rearmer.attachedUnit == null) rearmer.attachedUnit = vehicle;
+                }
+                if (vehicle != null && HltTbmPose.Matches(prefab.name) && HltTbmPose.StowCopy(prefab))
+                    prefab.AddComponent<HltTbmPose>();
+                DriveSpec manual = DriveSpec.Manual(prefab.name);
+                if (manual == null && vehicle != null)
+                {
+                    marker.AutomaticDrive = AutomaticChassis.Detect(definition, vehicle, out marker.DriveReport);
+                }
+                if (vehicle != null && (manual != null || marker.AutomaticDrive != null))
+                {
+                    if (manual != null) TuneRecoil(prefab);
+                    if (prefab.GetComponent<GroundAiDriver>() == null) prefab.AddComponent<GroundAiDriver>();
+                    if (prefab.GetComponent<RemoteVehicleVisuals>() == null) prefab.AddComponent<RemoteVehicleVisuals>();
                 }
                 _vanilla[definition] = vanilla;
+                _installed[definition] = prefab;
                 definition.unitPrefab = prefab;
                 return true;
             }
             catch (Exception e)
             {
-                ModLog.Error("Vehicle catalog: " + definition.unitName + " kept vanilla: " + e.Message);
+                if (prefab != null) Object.Destroy(prefab);
+                ModLog.Error("Vehicle catalog: " + definition.unitName + " kept vanilla: " + e);
                 return false;
             }
+        }
+
+        public static void Shutdown()
+        {
+            foreach (var pair in _installed)
+            {
+                if (pair.Key != null && pair.Key.unitPrefab == pair.Value && _vanilla.TryGetValue(pair.Key, out var original))
+                    pair.Key.unitPrefab = original;
+            }
+            _installed.Clear();
+            _vanilla.Clear();
+            if (_holder != null) Object.Destroy(_holder);
+            _holder = null;
+            Installed = false;
+            _nextTry = _nextScan = 0f;
         }
 
         private static float _nextScan;
@@ -72,7 +110,7 @@ namespace PlayableVehicles
             {
                 return;
             }
-            if (encyclopedia == null || encyclopedia.vehicles == null || encyclopedia.vehicles.Count == 0) return;
+            if (encyclopedia == null) return;
             if (!Installed)
             {
                 if (Time.unscaledTime < _nextTry) return;
@@ -83,12 +121,15 @@ namespace PlayableVehicles
             if (Time.unscaledTime < _nextScan) return;
             _nextScan = Time.unscaledTime + 5f;
             int added = 0;
-            foreach (VehicleDefinition definition in encyclopedia.vehicles)
+            if (encyclopedia.vehicles != null)
             {
-                if (Process(definition)) added++;
+                foreach (VehicleDefinition definition in encyclopedia.vehicles)
+                {
+                    if (Process(definition)) added++;
+                }
             }
             if (added > 0) ModLog.Info("Vehicle catalog: " + added + " late vehicle prefabs replaced (mod-added vehicles)");
-            VehicleAccess.ExportUnitsList(encyclopedia);
+            CapabilityCatalog.UpdateReport(encyclopedia);
         }
 
         private const float RecoilPerRound = 0.45f;
@@ -126,6 +167,8 @@ namespace PlayableVehicles
         private const float WakeImpactSpeed = 1.5f;
 
         public VehicleDefinition Definition;
+        [NonSerialized] internal DriveSpec AutomaticDrive;
+        [NonSerialized] internal string DriveReport;
 
         private void OnCollisionEnter(Collision collision)
         {

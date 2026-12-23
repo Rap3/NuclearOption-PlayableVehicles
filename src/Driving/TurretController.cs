@@ -49,11 +49,34 @@ namespace PlayableVehicles
         private static bool Zoomed => VehicleSession.IsActive && VehicleSession.ViewCamera != null && VehicleSession.ViewCamera.IsZoomed;
         private static float TurretAimTauActive => Zoomed ? TurretAimTau * 0.4f : TurretAimTau;
 
-        private sealed class GunState
+        internal sealed class GunState
         {
             public float Yaw;
             public float Pitch;
-            public int Frame;
+            public int Frame = -2;
+
+            public void Reset(int frame, float yaw, float pitch)
+            {
+                Yaw = Mathf.DeltaAngle(0f, yaw);
+                Pitch = Mathf.DeltaAngle(0f, pitch);
+                Frame = frame;
+            }
+
+            public void Step(int frame, Vector3 inHull, float dt, float traverseRate,
+                float elevationRate, float range, float minElevation, float maxElevation)
+            {
+                if (frame == Frame || dt <= 0f) return;
+                Frame = frame;
+                if (inHull.x * inHull.x + inHull.z * inHull.z > 1e-8f)
+                {
+                    float targetYaw = Mathf.Atan2(inHull.x, inHull.z) * Mathf.Rad2Deg;
+                    Yaw = Mathf.MoveTowardsAngle(Yaw, targetYaw, Mathf.Max(traverseRate, 0f) * dt);
+                }
+                if (range < 360f) Yaw = Mathf.Clamp(Yaw, -range, range);
+                float targetPitch = -Mathf.Asin(Mathf.Clamp(inHull.y, -1f, 1f)) * Mathf.Rad2Deg;
+                Pitch = Mathf.MoveTowards(Pitch, targetPitch, Mathf.Max(elevationRate, 0f) * dt);
+                Pitch = Mathf.Clamp(Pitch, -maxElevation, -minElevation);
+            }
         }
 
         private readonly Dictionary<Turret, GunState> _gunState = new Dictionary<Turret, GunState>();
@@ -61,6 +84,7 @@ namespace PlayableVehicles
         private readonly List<Vector3> _heldDirections = new List<Vector3>();
 
         public Turret PrimaryTurret => _turrets.Count > 0 ? _turrets[0] : null;
+        public bool HasTurrets => _turrets.Count > 0;
         public Transform SelectedBarrel => StationBarrel(SelectedStation);
         public int SelectedStationIndex { get; private set; }
         public Vector3 AimRayDir => _aimRayDir;
@@ -172,6 +196,7 @@ namespace PlayableVehicles
             {
                 if (turret == null) continue;
                 _turrets.Add(turret);
+                if (GameAccess.IsUprightTurret(turret)) _gunState.Add(turret, new GunState());
                 _turretWasEnabled.Add(turret.enabled);
                 turret.enabled = true;
             }
@@ -279,8 +304,7 @@ namespace PlayableVehicles
                 if (VerticalLaunchVehicle(_vehicle)) continue;
                 if (mission && stationTurret && ArtillerySolver.IsArtillery(turret))
                 {
-                    GameAccess.TurretAimTurret(turret, MissionSolution.Direction);
-                    HoldBarrel(turret, MissionSolution.Direction);
+                    AimAndHold(turret, MissionSolution.Direction);
                     if (i == 0) TurretForward = turret.transform.forward;
                     continue;
                 }
@@ -307,16 +331,20 @@ namespace PlayableVehicles
                 {
                     _aimDirCmd[turret] = aimDir;
                 }
-                GameAccess.TurretAimTurret(turret, aimDir);
-                HoldBarrel(turret, aimDir);
+                AimAndHold(turret, aimDir);
 
                 if (i == 0) TurretForward = turret.transform.forward;
             }
         }
 
-        private void HoldBarrel(Turret turret, Vector3 aimDirection)
+        private void AimAndHold(Turret turret, Vector3 aimDirection)
         {
-            if (aimDirection.sqrMagnitude < 1e-6f) return;
+            FiringCone[] cones = GameAccess.TurretFiringCones != null ? GameAccess.TurretFiringCones(turret) : null;
+            bool hold = aimDirection.sqrMagnitude >= 1e-6f && _gunState.ContainsKey(turret)
+                && cones != null && (cones.Length == 0 ||
+                    FiringConeChecker.VectorWithinFiringCones(cones, aimDirection, out _));
+            GameAccess.TurretAimTurret(turret, aimDirection);
+            if (!hold) return;
             _heldTurrets.Add(turret);
             _heldDirections.Add(aimDirection.normalized);
         }
@@ -334,39 +362,25 @@ namespace PlayableVehicles
                 Transform elevation = GameAccess.TurretElevationTransform != null ? GameAccess.TurretElevationTransform(turret) : null;
 
                 Vector3 inHull = hull.InverseTransformDirection(_heldDirections[i]);
-                float targetYaw = Mathf.Atan2(inHull.x, inHull.z) * Mathf.Rad2Deg;
-                float targetPitch = -Mathf.Asin(Mathf.Clamp(inHull.y, -1f, 1f)) * Mathf.Rad2Deg;
-
-                GunState state;
                 int frame = Time.frameCount;
-                if (!_gunState.TryGetValue(turret, out state) || state.Frame != frame - 1)
+                if (!_gunState.TryGetValue(turret, out GunState state) || state.Frame == frame) continue;
+                if (state.Frame != frame - 1)
                 {
-                    state = new GunState
-                    {
-                        Yaw = turretTransform.localEulerAngles.y,
-                        Pitch = elevation != null ? elevation.localEulerAngles.x : 0f,
-                        Frame = frame
-                    };
-                    _gunState[turret] = state;
-                }
-                else
-                {
-                    state.Frame = frame;
+                    state.Reset(frame, turretTransform.localEulerAngles.y,
+                        elevation != null ? elevation.localEulerAngles.x : 0f);
+                    continue;
                 }
 
-                float traverseRate = GameAccess.TurretTraverseRate != null ? GameAccess.TurretTraverseRate(turret) : 38f;
-                float elevationRate = GameAccess.TurretElevationRate != null ? GameAccess.TurretElevationRate(turret) : 30f;
-                state.Yaw = Mathf.MoveTowardsAngle(state.Yaw, targetYaw, Mathf.Max(traverseRate, 0f) * dt);
-                float range = GameAccess.TurretTraverseRange != null ? GameAccess.TurretTraverseRange(turret) : 360f;
-                if (range < 360f) state.Yaw = Mathf.Clamp(state.Yaw, -range, range);
+                state.Step(frame, inHull, dt,
+                    GameAccess.TurretTraverseRate != null ? GameAccess.TurretTraverseRate(turret) : 38f,
+                    GameAccess.TurretElevationRate != null ? GameAccess.TurretElevationRate(turret) : 30f,
+                    GameAccess.TurretTraverseRange != null ? GameAccess.TurretTraverseRange(turret) : 360f,
+                    GameAccess.TurretMinElevation != null ? GameAccess.TurretMinElevation(turret) : 0f,
+                    GameAccess.TurretMaxElevation != null ? GameAccess.TurretMaxElevation(turret) : 0f);
                 turretTransform.localEulerAngles = new Vector3(0f, state.Yaw, 0f);
 
                 if (elevation != null)
                 {
-                    state.Pitch = Mathf.MoveTowards(state.Pitch, targetPitch, Mathf.Max(elevationRate, 0f) * dt);
-                    float maxElevation = GameAccess.TurretMaxElevation != null ? GameAccess.TurretMaxElevation(turret) : 0f;
-                    float minElevation = GameAccess.TurretMinElevation != null ? GameAccess.TurretMinElevation(turret) : 0f;
-                    state.Pitch = Mathf.Clamp(state.Pitch, -maxElevation, -minElevation);
                     elevation.localEulerAngles = new Vector3(state.Pitch, 0f, 0f);
                     if (GameAccess.TurretElevationAngle != null) GameAccess.TurretElevationAngle(turret) = state.Pitch;
                 }
@@ -529,7 +543,8 @@ namespace PlayableVehicles
             if (vehicle == null) return false;
             string name = vehicle.unitName;
             string prefab = vehicle.name;
-            return name == "MSV R9 Stratolance Launcher"
+            return vehicle.TryGetComponent<HltTbmPose>(out _)
+                || name == "MSV R9 Stratolance Launcher"
                 || name == "MSV Ballistic Missile Launcher"
                 || name == "MSV Nuclear Ballistic Missile Launcher"
                 || name == "HLT Hypersonic Missile Launcher" || prefab == "Aryx_HLT_HSM"
@@ -850,7 +865,7 @@ namespace PlayableVehicles
                 return false;
             }
             if (VerticalLaunchVehicle(_vehicle)
-                && (!VehicleDeploy.IsDeployed(_vehicle) || LauncherArmPose.InProgress(_vehicle)))
+                && (!VehicleDeploy.IsDeployed(_vehicle) || LauncherArmPose.InProgress(_vehicle) || HltTbmPose.Moving(_vehicle)))
             {
                 if (Time.time >= _nextNoRadarNotice)
                 {

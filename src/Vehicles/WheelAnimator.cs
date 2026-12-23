@@ -17,6 +17,7 @@ namespace PlayableVehicles
             public Transform Pivot;
             public Vector3 Rest;
             public float Lift;
+            public float Roll;
             public int Axle;
             public int Side;
         }
@@ -117,7 +118,14 @@ namespace PlayableVehicles
             {
                 SteeredWheel wheel = _wheels[i];
                 if (wheel.Pivot == null) continue;
-                wheel.Pivot.localRotation = Quaternion.AngleAxis(_drive.WheelSteerDeg(wheel.Axle, wheel.Side), Vector3.up) * roll;
+                Quaternion rotation = roll;
+                if (_suspension && _drive is WheeledDrive local)
+                {
+                    float tread = local.WheelSpeed(wheel.Axle, wheel.Side, speed);
+                    wheel.Roll = Mathf.Repeat(wheel.Roll + tread * Mathf.Rad2Deg * Time.deltaTime / radius, 360f);
+                    rotation = Quaternion.AngleAxis(wheel.Roll, Vector3.right);
+                }
+                wheel.Pivot.localRotation = Quaternion.AngleAxis(_drive.WheelSteerDeg(wheel.Axle, wheel.Side), Vector3.up) * rotation;
                 if (!_suspension) continue;
                 float target = _drive.WheelLift(wheel.Axle, wheel.Side);
                 wheel.Lift = target >= wheel.Lift ? target : Mathf.Max(target, wheel.Lift - DropSpeed * Time.deltaTime);

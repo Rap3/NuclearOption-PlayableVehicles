@@ -53,7 +53,7 @@ namespace PlayableVehicles
             CombatHUD combatHud = SceneSingleton<CombatHUD>.i;
             if (combatHud != null)
             {
-                _minimizedHostile = combatHud.minimizedHostile;
+                _minimizedHostile = GameAssets.i != null ? GameAssets.i.minimizedHostileSprite : null;
                 GameObject prefab = GameAccess.CombatHudUnitMarkerPrefab != null ? GameAccess.CombatHudUnitMarkerPrefab(combatHud) : null;
                 if (prefab != null && prefab.GetComponent<Image>() != null) _prefab = prefab;
                 if (prefab != null && prefab.transform is RectTransform prefabRect && prefabRect.sizeDelta.x > 0f)
@@ -63,8 +63,8 @@ namespace PlayableVehicles
             }
             _nextSync = 0f;
 
-            NuclearOption.UIStyleSystem.ThemeManager.ThemeGroupChanged += OnStyleChanged;
-            PlayerSettings.OnApplyOptions += OnStyleChanged;
+            NuclearOption.UIStyleSystem.ThemeManager.ThemeGroupChanged.AddListener(this, OnStyleChanged);
+            PlayerSettings.OnApplyOptions.AddListener(this, OnStyleChanged);
             _options = SceneSingleton<HUDOptions>.i;
             if (_options != null) _options.OnApplyOptions += OnStyleChanged;
             _subscribed = true;
@@ -103,9 +103,14 @@ namespace PlayableVehicles
             GlobalPosition viewPosition = cameraTransform.GlobalPosition();
             float scaleFactor = _scaleRatio * ModConfig.UnitMarkerScale.Value;
 
+            Rect viewport = camera.pixelRect;
+            Vector3 layerScale = _layer.lossyScale;
+            float extent = Mathf.Max(Mathf.Abs(_baseSize.x * layerScale.x), Mathf.Abs(_baseSize.y * layerScale.y)) * Mathf.Abs(scaleFactor);
+            float enemyRange = ModConfig.EnemyIconRange.Value;
+            float friendlyRange = ModConfig.FriendlyIconRange.Value;
             foreach (Marker marker in _markers.Values)
             {
-                UpdateMarker(marker, hq, camera, viewPosition, scaleFactor);
+                UpdateMarker(marker, hq, camera, viewPosition, scaleFactor, viewport, extent, marker.Enemy ? enemyRange : friendlyRange);
             }
         }
 
@@ -139,8 +144,7 @@ namespace PlayableVehicles
                 bool created = false;
                 if (!_markers.TryGetValue(unit, out Marker marker))
                 {
-                    Image image = CreateImage(unit);
-                    marker = new Marker { Unit = unit, Image = image, Rect = image.rectTransform };
+                    marker = new Marker { Unit = unit };
                     _markers.Add(unit, marker);
                     created = true;
                 }
@@ -221,21 +225,34 @@ namespace PlayableVehicles
             marker.CategoryMaximized = options == null || options.CheckMaximizeIcon(unit) > 0f;
         }
 
-        private void UpdateMarker(Marker marker, FactionHQ hq, Camera camera, GlobalPosition viewPosition, float scaleFactor)
+        public static bool IntersectsViewport(Vector3 p, Rect bounds, float margin)
+            => p.z > 0f && p.x >= bounds.xMin - margin && p.x <= bounds.xMax + margin
+                && p.y >= bounds.yMin - margin && p.y <= bounds.yMax + margin;
+
+        private void UpdateMarker(Marker marker, FactionHQ hq, Camera camera, GlobalPosition viewPosition, float scaleFactor,
+            Rect viewport, float extent, float range)
         {
             Unit unit = marker.Unit;
             Image image = marker.Image;
-            if (unit == null || image == null || unit.disabled || !hq.TryGetKnownPosition(unit, out GlobalPosition known))
+            if (unit == null || unit.disabled || !hq.TryGetKnownPosition(unit, out GlobalPosition known))
             {
                 SetVisible(image, false);
                 return;
             }
 
             Vector3 screen = camera.WorldToScreenPoint(known.ToLocalPosition());
-            if (screen.z <= 0f)
+            float margin = extent * Mathf.Max(Mathf.Abs(marker.CustomScale), marker.Enemy ? 6f : 3f) + 1f;
+            if (!IntersectsViewport(screen, viewport, margin))
             {
                 SetVisible(image, false);
                 return;
+            }
+            if (image == null)
+            {
+                marker.Image = image = CreateImage(unit);
+                marker.Rect = image.rectTransform;
+                marker.HasPosition = marker.HasColor = false;
+                marker.Scale = 0f;
             }
             SetVisible(image, true);
 
@@ -259,7 +276,6 @@ namespace PlayableVehicles
             }
             else
             {
-                float range = marker.Enemy ? ModConfig.EnemyIconRange.Value : ModConfig.FriendlyIconRange.Value;
                 maximized = marker.CategoryMaximized && distance <= range;
                 if (maximized)
                 {
@@ -327,8 +343,8 @@ namespace PlayableVehicles
         {
             if (_subscribed)
             {
-                NuclearOption.UIStyleSystem.ThemeManager.ThemeGroupChanged -= OnStyleChanged;
-                PlayerSettings.OnApplyOptions -= OnStyleChanged;
+                NuclearOption.UIStyleSystem.ThemeManager.ThemeGroupChanged.RemoveListener(this);
+                PlayerSettings.OnApplyOptions.RemoveListener(this);
                 if (_options != null) _options.OnApplyOptions -= OnStyleChanged;
                 _subscribed = false;
             }

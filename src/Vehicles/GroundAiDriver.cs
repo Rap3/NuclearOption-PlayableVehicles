@@ -81,8 +81,8 @@ namespace PlayableVehicles
             {
                 _rb.mass = _origMass;
                 _rb.centerOfMass = _origCenterOfMass;
-                _rb.drag = _origDrag;
-                _rb.angularDrag = _origAngularDrag;
+                _rb.linearDamping = _origDrag;
+                _rb.angularDamping = _origAngularDrag;
             }
             if (_vehicle != null) _vehicle.speed = 0f;
         }
@@ -102,8 +102,8 @@ namespace PlayableVehicles
             if (visuals != null) visuals.Suspend();
             _origMass = _rb.mass;
             _origCenterOfMass = _rb.centerOfMass;
-            _origDrag = _rb.drag;
-            _origAngularDrag = _rb.angularDrag;
+            _origDrag = _rb.linearDamping;
+            _origAngularDrag = _rb.angularDamping;
             _vehicle.enabled = false;
             _drive.ApplyBody();
             if (_drive is TrackedDrive) _tracks.Attach(_vehicle);
@@ -139,6 +139,7 @@ namespace PlayableVehicles
                 _finished = true;
                 return false;
             }
+            if (_far && !_active && Time.time >= _nextLod && !UpdateLod()) return false;
             if (ControlRegistry.IsControlled(_vehicle) || _vehicle.IsSlung() || IsCargoOrAirdrop(_vehicle))
             {
                 Suspend();
@@ -157,16 +158,22 @@ namespace PlayableVehicles
         private const float LodInterval = 1f;
         private float _nextLod;
         private bool _far;
+        private bool _animateArm;
 
         private void FixedUpdate()
         {
+            if (_far && !_active && Time.time < _nextLod) return;
             if (!CanDrive()) return;
             if (Time.time >= _nextLod && !UpdateLod()) return;
             if (_far) return;
-            if (!_active && !Take()) return;
+            if (!_active)
+            {
+                if (!Take()) return;
+                _animateArm = LauncherArmPose.AppliesTo(_vehicle);
+            }
             if (_vehicle.enabled) _vehicle.enabled = false;
 
-            LauncherArmPose.Tick(_vehicle);
+            if (_animateArm) LauncherArmPose.Tick(_vehicle);
 
             float dt = Time.fixedDeltaTime;
             if (_vehicle.transform.position.GlobalY() < UnderwaterGlobalY)
@@ -175,7 +182,12 @@ namespace PlayableVehicles
                 return;
             }
 
-            if (Time.time >= _nextInput)
+            if (_vehicle.GetHoldPosition())
+            {
+                _throttle = _steer = 0f;
+                HasRoute = false;
+            }
+            else if (Time.time >= _nextInput)
             {
                 _nextInput = Time.time + InputInterval;
                 Decide();
@@ -215,9 +227,9 @@ namespace PlayableVehicles
             _vehicle.speed = _drive.Speed;
             _vehicle.radarAlt = _drive.RadarAlt;
 
-            if (_rb.velocity.sqrMagnitude < 0.3f * 0.3f && _drive.Grounded) _stationaryTime += dt;
+            if (_rb.linearVelocity.sqrMagnitude < 0.3f * 0.3f && _drive.Grounded) _stationaryTime += dt;
             else _stationaryTime = 0f;
-            if (!anchored && _stationaryTime > StationaryDelay && _throttle == 0f && _steer == 0f && VehicleDeploy.CanDeploy(_vehicle))
+            if (!anchored && _stationaryTime > StationaryDelay && _throttle == 0f && _steer == 0f && VehicleDeploy.HasChassisParts(_vehicle))
             {
                 _vehicle.NetworknetworkStationary = true;
                 return;
@@ -256,7 +268,7 @@ namespace PlayableVehicles
         private void Update()
         {
             if (!_active || _vehicle == null) return;
-            GameAccess.GroundVehicleUpdate(_vehicle);
+            if (!_vehicle.enabled) GameAccess.GroundVehicleUpdate(_vehicle);
             if (!GameplayUI.GameIsPaused && _drive is TrackedDrive tracked) _tracks.Tick(tracked.TrackSpeedLeft, tracked.TrackSpeedRight);
             if (!GameplayUI.GameIsPaused) _wheelsAnim.Tick(_drive.Speed);
             _sound.Tick(_vehicle, _drive);
@@ -365,7 +377,7 @@ namespace PlayableVehicles
                 }
 
                 Rigidbody other = obstacle.Transform.GetComponent<Rigidbody>();
-                float otherSpeed = other != null && !other.isKinematic ? Mathf.Max(Vector3.Dot(other.velocity, forward), 0f) : 0f;
+                float otherSpeed = other != null && !other.isKinematic ? Mathf.Max(Vector3.Dot(other.linearVelocity, forward), 0f) : 0f;
                 float wanted = MinGap + FollowTime * Mathf.Max(speed, 0f);
                 float allowed = Mathf.Max(otherSpeed + (gap - wanted) / FollowTime, 0f);
                 if (allowed < limit)

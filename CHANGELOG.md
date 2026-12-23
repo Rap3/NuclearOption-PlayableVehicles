@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.2.7 (Pre-release)
+
+**Nuclear Option 0.35 Cold Front · Unity 6 · Network protocol 21**
+Update the host and all participating clients together. The public build excludes the developer menu, debug server and driving telemetry.
+
+### Ground vehicles
+
+- Reworked wheel slip, brake lock, axle torque distribution and grip recovery as wheels unload and touch down.
+- Simulate each track independently. Belt contact between rollers, suspension damping and load transfer now affect obstacle clearance, side slopes, diagonal articulation and rollover.
+- Adjusted track steering at speed, pivot turns, uphill gear selection and engine braking.
+- Read terrain masks on Inverno and Heartland. Wheels lose more mobility than tracks in deep snow. Disabled sand dust on snow.
+- Updated the HLT CEV and both HLT TBM launchers to steer on two front axles. Launchers appear stowed in previews and on purchase. Outriggers follow deployment and must retract before driving.
+- Check terrain at all four corners when placing vehicles at airbases. Preserve Hold orders during player control.
+
+### Ships
+
+- Check water depth, hull clearance, departure path and nearby ships before purchase.
+- Prevent ship AI from resetting player throttle and rudder. Improved heading hold and neutral recovery after auto-stop. The helm HUD shows speed over ground, sternway and the held heading.
+
+### Cameras, HUD and weapons
+
+- Scale camera response to impacts, landings, braking and damage by vehicle mass and class. Smooth bumps and zoom changes, retract the camera near obstacles and restore sight zoom after binocular use.
+- Hide the ready ring for obstructed shots.
+
+### Shop
+
+- Updated the resale list to show occupied slots and explain blocked sales. The host checks ownership, condition, movement and distance before confirming a refund.
+
+### Compatibility, multiplayer and performance
+
+- Aligned four Aryx HLT chassis and five tracked profiles with their models.
+- Reject stale or invalid inputs. Reset control and network state between missions.
+- Reduced distant AI searches, off-screen marker work, ship status texture uploads and redundant observer turret updates.
+
 ## 1.2.6 (Pre-release)
 
 ### Ships and aircraft

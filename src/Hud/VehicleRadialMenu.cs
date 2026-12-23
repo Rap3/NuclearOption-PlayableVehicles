@@ -103,6 +103,8 @@ namespace PlayableVehicles
         }
 
         public static bool IsOpen => _state != Wheel.Closed;
+        private static int _closedFrame = -1;
+        public static bool BlocksControls => IsOpen || _closedFrame == Time.frameCount;
 
         public static void Tick()
         {
@@ -119,6 +121,7 @@ namespace PlayableVehicles
             RadialMenuMain menu = SceneSingleton<RadialMenuMain>.i;
             if (menu == null || !GameAccess.RadialMenuAvailable)
             {
+                if (IsOpen) Release();
                 return;
             }
             if (!ReferenceEquals(menu, _menu) || !ReferenceEquals(activeUnit, _builtFor)) Build(menu, activeUnit);
@@ -128,7 +131,7 @@ namespace PlayableVehicles
 
             if (_state == Wheel.Closed)
             {
-                if (InputGate.GameplayInputAllowed)
+                if (InputGate.MenuInputAllowed)
                 {
                     if (input.GetButtonTimedPressDown(RadialMenuButton, PlayerSettings.pressDelay) && _main.Count > 0) Open(Wheel.Main);
                     else if (input.GetButtonTimedPressDown(WeaponWheelButton, PlayerSettings.pressDelay) && _weapons.Count > 1) Open(Wheel.Weapons);
@@ -140,7 +143,7 @@ namespace PlayableVehicles
                 }
             }
 
-            if (!InputGate.GameplayInputAllowed || MenuGamepad.Back)
+            if (!InputGate.MenuInputAllowed || MenuGamepad.Back)
             {
                 Close();
                 return;
@@ -192,6 +195,7 @@ namespace PlayableVehicles
 
         private static void Close()
         {
+            _closedFrame = Time.frameCount;
             _state = Wheel.Closed;
             _selected = null;
             _currentIndex = -1;
@@ -420,7 +424,7 @@ namespace PlayableVehicles
             float yaw = vehicle.transform.eulerAngles.y;
             rb.position = rb.position + Vector3.up * lift;
             rb.rotation = Quaternion.Euler(0f, yaw, 0f);
-            rb.velocity = Vector3.zero;
+            rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             rb.WakeUp();
             ModLog.Notify("Vehicle flipped upright");
@@ -646,7 +650,7 @@ namespace PlayableVehicles
 
         public static void Release()
         {
-            if (_menu == null && _created.Count == 0) return;
+            if (_menu == null && _created.Count == 0 && !IsOpen) return;
             if (_menu != null && _state != Wheel.Closed)
             {
                 Close();
@@ -671,6 +675,7 @@ namespace PlayableVehicles
 
         public static void Reset()
         {
+            _closedFrame = -1;
             _created.Clear();
             _enabledParents.Clear();
             _main.Clear();

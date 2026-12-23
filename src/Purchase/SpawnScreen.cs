@@ -30,6 +30,7 @@ namespace PlayableVehicles
         public static Mode Current { get; private set; } = Mode.Air;
         public static bool GroundMode => Current == Mode.Ground;
         public static bool NavalMode => Current == Mode.Naval;
+        public static bool Driving => VehicleSession.IsActive || ShipSession.IsActive;
 
         private static GameObject _canvas;
         private static Button _air;
@@ -44,12 +45,16 @@ namespace PlayableVehicles
         private static Mode _appliedMode;
         private static string _vanillaPrompt;
         private static string _vanillaButtonText;
+        private static TMP_Text _accessHint;
 
-        public static bool Active
+        public static bool Active => !Driving && MapAvailable;
+        public static bool CanSelectAircraftFromVehicle => Driving && MapAvailable && ModConfig.Enabled.Value;
+
+        private static bool MapAvailable
         {
             get
             {
-                if (!DynamicMap.mapMaximized || VehicleSession.IsActive || VanillaWindow.AnyOpen) return false;
+                if (!DynamicMap.mapMaximized || BuildingSession.IsActive || VanillaWindow.AnyOpen) return false;
                 if (!GameManager.GetLocalPlayer(out Player player) || player.HQ == null || player.AircraftSpawnPending) return false;
                 if (player.Aircraft != null && !player.Aircraft.disabled) return false;
                 return !CursorManager.GetFlag(CursorFlags.SelectionMenu);
@@ -58,12 +63,22 @@ namespace PlayableVehicles
 
         public static void Tick()
         {
-            bool active = VehicleShop.Enabled && ModConfig.Enabled.Value && Active;
+            bool active = CanSelectAircraftFromVehicle || (VehicleShop.Enabled && ModConfig.Enabled.Value && Active);
             if (active && _canvas == null && !Build()) return;
             if (_canvas != null && _canvas.activeSelf != active) _canvas.SetActive(active);
             bool justShown = active && !_wasActive;
             _wasActive = active;
+            if ((!active || Driving) && _accessHint != null)
+                _accessHint.transform.parent.gameObject.SetActive(false);
             if (!active) return;
+
+            _ground.interactable = !Driving;
+            _naval.interactable = !Driving;
+            if (Driving)
+            {
+                if (MenuGamepad.NextTab || MenuGamepad.PreviousTab) SetMode(Mode.Air);
+                return;
+            }
 
             if (_point != null && (!GameManager.GetLocalHQ(out FactionHQ hq) || !_point.IsOwn(hq)
                 || (NavalMode && !ShipShop.IsNavalBase(_point.Airbase, hq)))) _point = null;
@@ -146,25 +161,23 @@ namespace PlayableVehicles
         private static void CycleUnit(int dir)
         {
             if (!GameManager.GetLocalPlayer(out Player player) || player.HQ == null) return;
+            bool client = NetBridge.IsClientOnly;
             var list = new System.Collections.Generic.List<Unit>();
             if (NavalMode)
             {
-                foreach (Ship s in Object.FindObjectsOfType<Ship>())
+                foreach (Ship ship in Object.FindObjectsByType<Ship>(UnityEngine.FindObjectsSortMode.InstanceID))
                 {
-                    if (s != null && !s.disabled && s.NetworkHQ == player.HQ && ShipSession.CanDrive(s) && !ControlRegistry.IsControlled(s))
-                    {
-                        list.Add(s);
-                    }
+                    if (ShipSession.CanDrive(ship) && ship.NetworkHQ == player.HQ &&
+                        (client || VehicleAccess.CanDriveShip(player, ship, true))) list.Add(ship);
                 }
             }
             else
             {
-                foreach (GroundVehicle v in Object.FindObjectsOfType<GroundVehicle>())
+                foreach (GroundVehicle v in Object.FindObjectsByType<GroundVehicle>(UnityEngine.FindObjectsSortMode.InstanceID))
                 {
-                    if (v != null && !v.disabled && v.NetworkHQ == player.HQ && VehicleAccess.CanDrive(player, v, false))
-                    {
+                    if (v != null && !v.disabled && v.NetworkHQ == player.HQ &&
+                        (client || VehicleAccess.CanDrive(player, v, true)))
                         list.Add(v);
-                    }
                 }
             }
             if (list.Count == 0)
@@ -175,21 +188,24 @@ namespace PlayableVehicles
             }
             int idx = list.IndexOf(_unit);
             _unit = list[((idx < 0 ? (dir > 0 ? 0 : list.Count - 1) : idx + dir) % list.Count + list.Count) % list.Count];
+            if (_unit is Ship)
+            {
+                DynamicMap map = SceneSingleton<DynamicMap>.i;
+                if (map != null)
+                {
+                    map.UnselectAll();
+                    map.SelectIcon(_unit);
+                }
+                SceneSingleton<CameraStateManager>.i?.SetFollowingUnit(_unit);
+            }
         }
 
         private static void EnterSelectedUnit()
         {
-            Unit unit = _unit;
+            Unit selected = _unit;
             _unit = null;
-            if (unit is Ship ship)
-            {
-                if (NetBridge.IsClientOnly) ShipClientLink.RequestEnter(ship);
-                else ShipSession.Enter(ship);
-            }
-            else if (unit is GroundVehicle vehicle)
-            {
-                VehicleSession.EnterDeployed(vehicle);
-            }
+            if (selected is GroundVehicle vehicle) VehicleSession.TryEnter(vehicle);
+            else if (selected is Ship ship) ShipSession.TryEnter(ship);
         }
 
         public static void Reset()
@@ -207,6 +223,7 @@ namespace PlayableVehicles
             _nextApply = 0f;
             _vanillaPrompt = null;
             _vanillaButtonText = null;
+            _accessHint = null;
         }
 
         public static void SelectDepot(VehicleDepot depot)
@@ -217,7 +234,7 @@ namespace PlayableVehicles
             if (map != null)
             {
                 map.DeselectAllIcons();
-                map.SelectIcon(depot);
+                map.SelectIcon(depot.attachedUnit);
             }
             ApplyMode();
         }
@@ -240,24 +257,6 @@ namespace PlayableVehicles
                 map.SelectIcon(airbase);
             }
             ApplyMode();
-            return true;
-        }
-
-        public static bool SelectShip(Unit unit)
-        {
-            if (!NavalMode || !Active) return false;
-            Ship ship = unit as Ship;
-            if (ship == null || !ShipSession.CanDrive(ship)) return false;
-            if (!GameManager.GetLocalHQ(out FactionHQ hq) || hq == null) return false;
-            if (ship.NetworkHQ != null && ship.NetworkHQ != hq) return false;
-            if (NetBridge.IsClientOnly)
-            {
-                ModLog.Notify("Ship control is host-only for now");
-                return true;
-            }
-            if (!ShipSession.Enter(ship)) return false;
-            DynamicMap map = SceneSingleton<DynamicMap>.i;
-            if (map != null) map.Minimize();
             return true;
         }
 
@@ -299,7 +298,7 @@ namespace PlayableVehicles
             if (map == null || map.selectedIcons == null || !GameManager.GetLocalHQ(out FactionHQ hq)) return;
             for (int i = map.selectedIcons.Count - 1; i >= 0; i--)
             {
-                PurchasePoint point = map.selectedIcons[i] is UnitMapIcon icon && icon.unit is VehicleDepot depot ? PurchasePoint.Of(depot)
+                PurchasePoint point = map.selectedIcons[i] is UnitMapIcon icon && PurchasePoint.DepotFor(icon.unit) is VehicleDepot depot ? PurchasePoint.Of(depot)
                     : map.selectedIcons[i] is AirbaseMapIcon airbaseIcon ? PurchasePoint.Of(airbaseIcon.airbase)
                     : null;
                 if (point != null && point.IsOwn(hq))
@@ -312,6 +311,7 @@ namespace PlayableVehicles
 
         public static bool TryOpenSelectedDepot()
         {
+            if (Driving) return Current != Mode.Air;
             if (_unit != null)
             {
                 EnterSelectedUnit();
@@ -333,6 +333,15 @@ namespace PlayableVehicles
 
         private static void SetMode(Mode mode)
         {
+            if (Driving)
+            {
+                if (mode != Mode.Air) return;
+                if (Current == Mode.Air)
+                {
+                    RestoreAir();
+                    return;
+                }
+            }
             if (Current == mode) return;
             Current = mode;
             _point = null;
@@ -370,6 +379,7 @@ namespace PlayableVehicles
                     : naval ? (_point != null ? _point.Name : SelectShipText)
                     : _point != null ? _point.Name : SelectDepotText;
                 if (prompt.text != text) prompt.text = text;
+                ShowAccessHint(ui, prompt, naval);
             }
             if (button != null)
             {
@@ -377,7 +387,7 @@ namespace PlayableVehicles
                 if (label != null)
                 {
                     if (_vanillaButtonText == null) _vanillaButtonText = label.text;
-                    string btnText = _unit != null ? (naval ? "TAKE HELM" : "ENTER VEHICLE")
+                    string btnText = _unit is Ship ? "ENTER SHIP" : _unit != null ? "ENTER VEHICLE"
                         : (naval ? SelectShipButtonText : SelectVehicleText);
                     if (label.text != btnText) label.text = btnText;
                 }
@@ -388,6 +398,7 @@ namespace PlayableVehicles
 
         private static void RestoreAir()
         {
+            if (_accessHint != null) _accessHint.transform.parent.gameObject.SetActive(false);
             { DynamicMap single = SceneSingleton<DynamicMap>.i; if (single != null) single.ShowAirbases(); }
             GameplayUI ui = SceneSingleton<GameplayUI>.i;
             if (ui == null) return;
@@ -399,6 +410,54 @@ namespace PlayableVehicles
             if (label != null && _vanillaButtonText != null) label.text = _vanillaButtonText;
             ui.ShowSelectAirbase();
             _appliedMode = Mode.Air;
+        }
+
+        private static void ShowAccessHint(GameplayUI ui, TMP_Text prompt, bool naval)
+        {
+            if (_accessHint == null)
+            {
+                GameObject panel = GameAccess.GameplayUISelectAirbasePanel?.Invoke(ui);
+                if (panel == null) return;
+
+                var hint = new GameObject("PlayableVehicles_AccessHint", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+                var rect = (RectTransform)hint.transform;
+                rect.SetParent(panel.transform, false);
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+                rect.pivot = new Vector2(0.5f, 1f);
+                rect.anchoredPosition = new Vector2(0f, -4f);
+                hint.GetComponent<LayoutElement>().ignoreLayout = true;
+                Image background = hint.GetComponent<Image>();
+                background.color = new Color(0.02f, 0.03f, 0.04f, 0.8f);
+                background.raycastTarget = false;
+
+                var label = new GameObject("Label", typeof(RectTransform));
+                label.transform.SetParent(rect, false);
+                _accessHint = label.AddComponent<TextMeshProUGUI>();
+                _accessHint.font = prompt.font;
+                _accessHint.fontSharedMaterial = prompt.fontSharedMaterial;
+                _accessHint.fontSize = prompt.fontSize;
+                _accessHint.color = prompt.color;
+                _accessHint.alignment = TextAlignmentOptions.Center;
+                _accessHint.raycastTarget = false;
+                RectTransform labelRect = _accessHint.rectTransform;
+                labelRect.anchorMin = Vector2.zero;
+                labelRect.anchorMax = Vector2.one;
+                labelRect.offsetMin = Vector2.zero;
+                labelRect.offsetMax = Vector2.zero;
+            }
+
+            KeyCode key = ModConfig.ToggleKey.Value;
+            string transport = naval ? "ship" : "vehicle";
+            string text = key == KeyCode.None
+                ? "Bind the enter / exit key in Controls."
+                : $"[{key}] Enter selected {transport} / exit";
+            RectTransform backgroundRect = (RectTransform)_accessHint.transform.parent;
+            if (_accessHint.text != text)
+            {
+                _accessHint.text = text;
+                backgroundRect.sizeDelta = _accessHint.GetPreferredValues(text, 0f, 0f) + new Vector2(24f, 10f);
+            }
+            backgroundRect.gameObject.SetActive(true);
         }
 
         private static void UpdateButtons()

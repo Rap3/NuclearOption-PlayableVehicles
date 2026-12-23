@@ -247,7 +247,7 @@ namespace PlayableVehicles
             _line4 = _window.AddLine("Missiles:", 108f, out _line4Label);
             _status = _window.AddLine("", 80f);
             _status.rectTransform.sizeDelta = new Vector2(440f, _status.rectTransform.sizeDelta.y);
-            _status.enableWordWrapping = false;
+            _status.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             _status.fontSizeMax = _status.fontSize;
             _status.fontSizeMin = _status.fontSize * 0.6f;
             _status.enableAutoSizing = true;

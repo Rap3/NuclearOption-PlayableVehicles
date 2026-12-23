@@ -13,12 +13,9 @@ namespace PlayableVehicles
             public INetworkPlayer Connection;
             public Ship Ship;
             public ShipDriver Driver;
-            public ShipAI AI;
-            public bool AiWasEnabled;
+            public ShipAI[] AI;
             public float LastInputTime;
-            public bool HasInputSeq;
-            public ushort LastInputSeq;
-            public float NextInputAt;
+            public RemoteInput Input;
             public float NextEchoTime;
             public PvStationAmmo[] AmmoSent;
             public PvStationAmmo[] AmmoBuild;
@@ -28,7 +25,6 @@ namespace PlayableVehicles
             public float AmmoKeepAliveTime;
         }
 
-        private const float MinInputInterval = 0.03f;
         private const float MinEnterInterval = 0.4f;
         private static readonly Dictionary<INetworkPlayer, float> _nextEnterAt = new Dictionary<INetworkPlayer, float>();
         private const float InputTimeout = 10f;
@@ -71,26 +67,29 @@ namespace PlayableVehicles
 
             ShipDriver driver = ship.gameObject.GetComponent<ShipDriver>() ?? ship.gameObject.AddComponent<ShipDriver>();
             driver.enabled = true;
-            ShipAI ai = ship.GetComponent<ShipAI>();
-            bool aiWasEnabled = ai != null && ai.enabled;
-            if (ai != null) ai.enabled = false;
+            ShipAI[] ai = null;
             try
             {
+                ai = ShipAiControl.Suspend(ship);
                 driver.Init(ship, ShipDriver.DriveMode.ServerForClient);
+                driver.Weapons.SetRemote(true);
+                ControlRegistry.Add(ship);
+                KillCredit.Begin(ship, player);
             }
             catch (Exception e)
             {
                 ModLog.Warning("Multiplayer: ship driver init failed on " + ship.unitName + ": " + e);
-                try { driver.Weapons.Release(); } catch { }
                 driver.enabled = false;
-                if (ai != null) ai.enabled = aiWasEnabled;
+                ControlRegistry.Remove(ship);
+                ShipAiControl.Restore(ref ai);
+                Plugin.Cleanup("Remote ship weapons", driver.Weapons.Release);
+                Plugin.Cleanup("Remote ship credit", () => KillCredit.End(ship));
+                UnityEngine.Object.Destroy(driver);
                 Reply(connection, message.ShipId, PvReply.Destroyed);
                 return;
             }
-            driver.Weapons.SetRemote(true);
-            KillCredit.Begin(ship, player);
 
-            _sessions.Add(new Session { Connection = connection, Ship = ship, Driver = driver, AI = ai, AiWasEnabled = aiWasEnabled, LastInputTime = Time.unscaledTime });
+            _sessions.Add(new Session { Connection = connection, Ship = ship, Driver = driver, AI = ai, LastInputTime = Time.unscaledTime });
             Reply(connection, message.ShipId, PvReply.Granted);
             ModLog.Info("Multiplayer: " + player + " drives ship " + ship.unitName);
         }
@@ -108,16 +107,8 @@ namespace PlayableVehicles
         {
             Session session = Find(connection);
             if (session == null || session.Ship == null || session.Ship.persistentID.Id != message.ShipId) return;
+            if (!RemoteInput.Valid(message) || !session.Input.Accept(message.Seq, Time.unscaledTime, out _)) return;
             session.LastInputTime = Time.unscaledTime;
-            if (Time.unscaledTime < session.NextInputAt) return;
-            session.NextInputAt = Time.unscaledTime + MinInputInterval;
-            if (session.HasInputSeq)
-            {
-                int delta = unchecked((short)(message.Seq - session.LastInputSeq));
-                if (delta <= 0) return;
-            }
-            session.HasInputSeq = true;
-            session.LastInputSeq = message.Seq;
             session.Driver.ApplyRemoteInput(message);
 
             if (Time.unscaledTime >= session.NextEchoTime)
@@ -191,8 +182,9 @@ namespace PlayableVehicles
             {
                 if (session.Driver != null)
                 {
-                    session.Driver.Weapons.Release();
-                    session.Driver.Throttle.Reset();
+                    session.Driver.enabled = false;
+                    Plugin.Cleanup("Remote ship weapons", session.Driver.Weapons.Release);
+                    Plugin.Cleanup("Remote ship throttle", session.Driver.Throttle.Reset);
                     UnityEngine.Object.Destroy(session.Driver);
                 }
             }
@@ -210,8 +202,8 @@ namespace PlayableVehicles
                     inputs.throttle = 0f;
                     inputs.steering = 0f;
                 }
-                if (session.AI != null && session.AiWasEnabled) session.AI.enabled = true;
             }
+            ShipAiControl.Restore(ref session.AI);
 
             if (notifyClient && session.Connection != null && (object)ship != null)
             {

@@ -9,6 +9,14 @@ come from the game, and kills, base captures and resupply are rewarded by the sa
 
 > This is an unofficial mod. It is not affiliated with the developers of Nuclear Option.
 
+## What's new in 1.2.7
+
+**Nuclear Option 0.35 Cold Front · Unity 6 · Protocol 21**
+
+Wheels and tracks now respond differently to deep snow, slopes and obstacles. Deploy an HLT TBM from its travel position or take the helm with the updated ship HUD. The shop checks hull clearance before placing a ship and shows why a vehicle cannot be sold.
+
+See the [changelog](CHANGELOG.md) for all changes. The public build excludes the developer menu, debug server and driving telemetry.
+
 ## Features
 
 - **Buy vehicles & ships** at your faction's depots, airbases, naval bases, **FOBs** (deployed in the field by supply trucks),
@@ -18,13 +26,50 @@ come from the game, and kills, base captures and resupply are rewarded by the sa
 - **Drive** in third person. Every ground vehicle rides on its own running gear: wheels or tracks with suspension,
   tyre grip by surface, Ackermann steering, pivot turns for tracked vehicles, and an engine and gearbox matched to
   the real prototypes. Cannon fire kicks the hull back for real. More speed on roads than off them.
+  Grip and rolling resistance change gradually as each wheel or track roller crosses onto a different surface.
+  On snow, tracks retain more grip than tyres. Heavily loaded tyres encounter more rolling resistance.
+  Player-driven tracks lose speed on loose soil and in deeper snow, especially under load or when spinning.
+  Snow depth is estimated from the map's snow mask.
+  Grip responds to the load on each tyre under braking and in turns. Wheels and track rollers extend more
+  easily into dips while retaining rebound damping after deep compression.
+  When you drive, individual wheels can spin under power or lock under heavy braking. Ease off the brake
+  to let the wheels roll and regain steering grip. Wheelspin raises engine revs.
+  Limited-slip differentials shift torque between axles and across each axle. An airborne wheel can
+  still spin under power, so lifting two opposite wheels reduces the traction available for climbing.
+  Wheels and tracks stop kicking up brown dust on snow. Ground vehicles purchased at airbases align to the slope.
+  To pivot in place, stop and steer without throttle. The tracks resist sliding downhill as long as grip allows.
+  Each track can slip independently. A lifted track can keep spinning until it regains contact.
+  The suspension also checks the track between rollers. Narrow ridges can support the belt,
+  and sections over a ditch lose their share of the load. Damping is stronger near the ends.
+  Suspension response varies by chassis. The end dampers control pitching under power and braking.
+  On landing, each contact takes the closing speed relative to the supporting surface into account.
+  The suspension resists body roll on slopes and in turns. Opposing bumps under the front and rear
+  can move the tracks independently. Cross-track load transfer stops wherever one side loses support.
+  Tracks resist small downhill slips when driving straight across a slope. On steep slopes the vehicle
+  can still slide. When a track straddles two surfaces, pads with more grip take more of the drive
+  and braking force. Drive torque fades near the tipping edge, earlier if the hull is rolling quickly
+  onto one track. The hull can then roll under its own weight.
+  At speed, steering slows the inner track and transfers some of its power to the outer track.
+  A locked or airborne inner track cannot supply extra power. Hard braking widens the turn.
+  Drive torque recovers gradually after sustained track slip.
+  Turning resistance changes with the surface. The local track textures follow the distance each belt travels.
+  On climbs the gearbox holds a lower gear if shifting up would cost speed. Torque returns progressively
+  after each forward shift. Release the throttle on a descent to use engine braking. The gearbox can
+  downshift as speed falls. Steep slopes may still require braking with the opposite direction key.
+  At low speed the vehicle holds position while grip allows.
 - **Command ships:** sticky throttle with detent and auto-stop, rudder with automatic heading hold (and carrier turn-rate
   limiting during flight ops), grouped turrets/launchers, sequential ripple fire for missile mounts, AI turret modes
   (Engage / Defense / Hold with hull friendly-fire protection), and a 3D compartment damage silhouette.
+  SOG shows speed over ground without vertical heave. ASTERN indicates sternway.
+  MANUAL indicates manual steering, HOLD shows the target heading, and STANDBY means heading hold is inactive at low speed.
+  THR shows the throttle command or AUTO during auto-stop. RUD shows the steering command after limits, in percent. P means port (left) and S means starboard (right).
 - **Fight** with every weapon: cannons, machine guns, ATGMs, SAMs, VLS missiles and guided shells. Lock targets, and
   the reticle with its reload ring shows where your shot will land. Turrets hold the sight line while moving, and the
   barrel marker warns when terrain blocks the shot (BLOCKED) or the shell won't reach (OUT OF REACH). Turret sights sit
   above turret roofs, and turretless missile launchers view from the ship's highest mast/radar vantage point.
+- **Ground vehicle sights** follow the turret horizontally and damp vertical bumps by up to 8 cm. Zoom changes
+  smoothly between the sight, binoculars and external view. The camera switches directly between the turret
+  and the external viewpoint to avoid travelling through the hull.
 - **Weapon wheel and radial menu**, the game's own: hold Weapon Wheel to pick a weapon station/group, hold Radial
   Menu for vehicle and ship actions — exit, deploy / stow, turret mode, fire control computer, night vision, flip
   overturned ground vehicles, deploy a field FOB (from a supply truck), or deploy ground vehicles onto shore (from an
@@ -59,18 +104,14 @@ Server-side only: damage is computed by the host, clients get the vanilla damage
 
 ## Installation
 
-1. Install BepInEx 5. The easiest way is the ready-made pack for Nuclear Option on
-   [Thunderstore](https://thunderstore.io/c/nuclear-option/p/BepInEx/BepInExPack/), just follow the steps on its page.
-   Regular [BepInEx 5](https://github.com/BepInEx/BepInEx/releases) for Windows x64 works too.
-2. Launch the game once and close it, so BepInEx can create its folders.
-3. Download `PlayableVehicles.dll` from the
-   [Releases](https://github.com/Rap3/NuclearOption-PlayableVehicles/releases) page.
-4. Put it into the `BepInEx\plugins` folder inside your game folder. The quickest way to open the game folder is
-   through Steam: right-click the game in your library, then Manage → Browse local files.
-5. Start the game. If everything worked, vehicle depots get a marker on the map and the spawn screen shows an
-   AIR / GROUND switch.
+1. Install [BepInEx 5 for Windows x64](https://github.com/BepInEx/BepInEx/releases) or the [Nuclear Option BepInEx pack](https://thunderstore.io/c/nuclear-option/p/BepInEx/BepInExPack/). Launch the game once and close it.
+2. Download `PlayableVehicles-1.2.7.zip` from [Releases](https://github.com/Rap3/NuclearOption-PlayableVehicles/releases). In Steam, open **Manage → Browse local files**. Copy the archive's `BepInEx` folder into the game directory, merging folders.
+3. **Upgrading or using the standalone DLL?** Replace `BepInEx/plugins/PlayableVehicles.dll` with the new file while the game is closed. Keep only one copy under `plugins`, including subfolders. The ZIP already contains the DLL.
+4. Load a mission and check for **AIR / GRD / NVL** on the spawn screen. If the buttons are missing, check `BepInEx/LogOutput.log` for plugin startup errors. With the game closed, check `HideManagerGameObject = true` under `[Chainloader]` in `BepInEx/config/BepInEx.cfg`.
 
-**To uninstall**, delete `BepInEx\plugins\PlayableVehicles.dll`.
+Blueprinter and Aryx packs are optional. To use Aryx vehicles, install their required packs and loader separately. This build was checked with Blueprinter 2.2.2.
+
+To uninstall, close the game and remove `BepInEx/plugins/PlayableVehicles.dll`.
 
 ## Controls
 
@@ -79,10 +120,12 @@ Server-side only: damage is computed by the host, clients get the vanilla damage
 | F7 (or long-press Turret Control on gamepad) | Get in the selected vehicle/ship, or get out |
 | F7 with your own depot or airbase selected on the map | Open the vehicle/ship shop |
 | W A S D | Throttle, brake and reverse, steering |
+| Toggle Engine or radial menu | Toggle ground cruise control. Brake or reverse to disengage |
 | Mouse | Look around and aim the turret |
 | Fire (LMB) | Fire the selected weapon |
 | RMB | Gun sight / ship vantage camera |
-| Mouse wheel | Camera distance |
+| Hold Left Shift | Binoculars. Release to return to the previous view and restore the active sight magnification |
+| Mouse wheel | Camera distance in external view, magnification in the sight or binoculars |
 | Tab, 1 / 2 / 3 | Switch weapons / ship weapon groups |
 | Turret Control (click on ship) | Cycle other turrets' AI mode (Engage / Defense / Hold) |
 | Hold Weapon Wheel / hold Radial Menu | Pick a weapon station/group (with ammo) / actions: exit, deploy or stow, turret mode, fire control computer, night vision |
@@ -106,7 +149,7 @@ the game's controls menu. The mod's keys are ignored while the chat is open.
 
 - **GroundDepot** — ground vehicle depot; spawns vehicles around the depot.
 - **LandingShip** — landing ship (`OTB-31`); deploys ground vehicles onto nearby shore.
-- **NavalBase** — naval base / coastal spawn point for ships.
+- **NavalBase** — a coastal base with deep water within 4.5 km. The host searches 0.75–4.5 km from the base centre for at least 10 m of depth, room around the hull and a clear departure path. Occupied spots are skipped. If no spot is free, the purchase is declined without charging the player.
 - **FOB** — Forward Operating Base deployed by a supply truck; spawns and sells ground vehicles in the field.
   - Deploy a FOB from a supply truck's radial menu (`Deploy FOB`). You can pack it back up into a supply truck anytime using **PACK UP FOB** in the FOB's purchase menu.
   - Each player can have up to **3 FOBs** when their faction has 3 or fewer players; above 3 players, the limit drops to **1 FOB** per player *(subject to change in future updates)*.
@@ -121,9 +164,15 @@ appears on free ground near the control tower, away from the runways.
 No aircraft? Switch the spawn screen to GROUND, pick a depot or an airbase on the map and open the shop with the
 button at the bottom of the screen.
 
-To sell a vehicle you bought, park it at a friendly depot (within 200 m) or airbase (within 800 m of the tower), get
-out and open the shop there. SELL VEHICLE shows your vehicles at that point; pick one and press SELL. You get back
-the purchase price reduced by hull damage and spent ammunition. BACK returns to buying.
+The counter on **SELL VEHICLE** (GRD) and **SELL SHIP** (NVL) shows the slots used by your
+ground vehicles and ships combined. Open the list to see your purchases in the current faction.
+Select a grey card to see what prevents a sale. On a controller, use the Gear action to switch
+between buying and selling.
+
+Stop and exit the vehicle. Ground vehicles must be within 200 m of a friendly depot, FOB or landing
+craft, or 800 m of an airbase tower. Ships must be within 4.5 km of a friendly naval base centre.
+Clear the flight deck before selling a carrier. Select **SELL** and confirm the refund. The host
+deducts hull damage and spent ammunition from the original price. **BACK** returns to buying.
 
 A few rules:
 - A vehicle you buy belongs to you: you get the reward for anything its guns destroy, even while you're driving
@@ -160,6 +209,9 @@ launchers.
 
 In the base game, emplacements can only be moved by helicopter. The mod lets you move them by road:
 
+- **HLT CEV, HLT TBM Launcher and HLT Nuclear TBM Launcher** use two steering axles and a six-speed gearbox when their geometry matches the HLT family. Other layouts keep the automatic chassis.
+- **Aryx ground vehicles** use the same suspension and traction model as the base vehicles. The Light Munitions Truck uses the four-axle HLT chassis. HAIL and both HSM launchers have five axles with two steering axles. Serval, FRCV and Type-12 CEV use ground contacts measured from their tracks.
+- **Both HLT TBM variants**. Stop and press X or select Deploy in the radial menu. Raising the launcher takes about 10 seconds. Press X again and wait for the launcher and supports to stow before driving. Pressing X during the animation reverses it.
 - **Trailers** (HLT-CRAM, HLT-HEL). Back a tractor up to the trailer's tow bar and press X. The trailer folds its
   legs away and follows you on its own wheel physics with a damped hitch, like a real tow ball. Press X again to
   unhitch; after a couple of seconds standing still it deploys on its own.
@@ -180,8 +232,12 @@ standing still and you get the reward.
 
 ## Multiplayer
 
-The host and everyone who wants to drive need the mod, and all on the same version. If the versions don't match,
-the mod tells you who needs to update. Players without the mod can still play on the server, they just can't drive.
+Update the host and all modded clients to **1.2.7 (protocol 21)**. Match third-party vehicle packs across the session.
+
+By default the host requires the same PlayableVehicles network protocol from everyone (`[Server] RequireMod = true`).
+The host disconnects clients with a different protocol or without a handshake within 20 seconds of authentication.
+With `RequireMod = false` the mod allows them to stay, but only clients with a matching handshake can drive
+or use the mod's shop. Vehicle behaviour may differ for players without the mod.
 
 The host can open the mod's settings file and turn vehicle control off entirely (`Enabled = false` in the
 `[Server]` section) or loosen the rules: `VehicleAccess = Open` lets players get into any vehicle of their
@@ -210,15 +266,24 @@ Keys use Unity key names: `F7`, `X`, `UpArrow`, `Keypad5` and so on.
 | Setting | Default | What it does |
 |---|---|---|
 | ThrottleStick | true | Ship throttle holds where you leave it, like an engine telegraph: the throttle keys move the set throttle and releasing them keeps it, with a detent at 0% (release and press again to reverse). `false`: hold the keys, like ground vehicles |
-| AutoStop | true | Holding throttle up and down together applies full counter throttle and slows the ship to a dead stop, then idles at 0% |
+| AutoStop | true | Hold throttle up and down together until stopped. Interrupting auto-stop returns thrust to zero. Release both keys before giving the next command |
 
 **[Server]** (applies on the host and in single player)
+
+Edit the host configuration file or use the optional ConfigurationManager (F1) for availability and price controls.
 
 | Setting | Default | What it does |
 |---|---|---|
 | Enabled | true | Master switch. `false` turns the mod's vehicle features off for everyone: no getting into vehicles, no buying or selling, the GROUND spawn mode is hidden |
 | VehicleAccess | OwnVehicles | `Open`: players can get into any vehicle of their faction. `OwnVehicles`: only into vehicles they bought. Vehicles a player brought in by helicopter or dropped from an aircraft stay open to the whole faction |
-| HostFollowsAccess | true | The VehicleAccess rule also applies to the host. `false` lets the host get into anything |
+| HostFollowsAccess | true | The VehicleAccess rule also applies to the host. `false` waives ownership for the host within their faction |
+| AllowSpectatorNeutralVehicles | false | Allow spectators to drive neutral vehicles |
+| AllowStaticEmplacements | false | Allow players to operate static weapons |
+| MaxVehiclesPerPlayer | 6 | Combined active purchases, including ships (1–200) |
+| UnitBlacklist | empty | Comma-separated unit IDs or names blocked from purchase |
+| VehiclePriceOverrides | empty | Custom prices, e.g. `MBT=15M, LightTruck1_AA=500k` |
+| VehiclePriceMultiplier | 1 | Purchase price factor from 0.1 to 10 |
+| ApplyMultiplierToCustomPrices | false | Apply the factor to overridden prices too |
 | PurchaseCooldownLight | 10 | Cooldown after buying a light vehicle (trucks, light vehicles, APCs and IFVs, drones), seconds |
 | PurchaseCooldownAirDefense | 15 | Cooldown after buying air defence (AA guns, SAM launchers, radars), seconds |
 | PurchaseCooldownTanks | 25 | Cooldown after buying a tank, seconds |
@@ -258,10 +323,16 @@ Keys use Unity key names: `F7`, `X`, `UpArrow`, `Keypad5` and so on.
 | Setting | Default | What it does |
 |---|---|---|
 | MouseSensitivityX, MouseSensitivityY | 2.2, 1.4 | Horizontal and vertical mouse sensitivity. Only used with `GameViewControls = false` |
-| Distance | 11.5 | Camera distance from the vehicle when you get in, metres |
 | MaxDistance | 25 | How far the mouse wheel can pull the camera back, metres |
-| ZoomFov | 6 | Field of view in the gun sight, degrees. Lower means more zoom |
-| ShakeScale | 1 | Camera shake from shots, hits and nearby explosions. 0 turns it off, 2 is the maximum |
+| SightZoomDefault, SightZoomMax | 4, 12 | Starting and maximum gun sight magnification on ground vehicles |
+| BinocularZoom | 2 | Starting magnification each time you raise the binoculars |
+| ZoomTau | 0.06 | Zoom response time in seconds. Larger values slow down magnification changes |
+| LookTau | 0.05 | External camera turn smoothing in seconds. On ground vehicles, setting this to 0 also disables the fast turn limit |
+| CollisionRadius | 0.1 | Radius in metres used to check camera clearance from walls and ceilings |
+| MoveInSpeed, MoveOutSpeed | 2, 2 | Camera retraction and return rates in fractions of the requested distance per second. Ground vehicles respect the obstacle limit immediately and wait 60 ms before extending again |
+| Tau, AnimTau | 0.07, 0.08 | Ground camera response times in seconds for changes in horizontal velocity and vertical hull motion |
+| AimTau | 0.12 | Time in seconds for the ground camera to compensate for sustained climbs and descents |
+| ShakeScale | 1 | Camera shake from shots, explosions, impacts, damage, landings and hard braking. Heavier vehicles respond more gradually. 0 disables shake, 2 is the maximum |
 | MaxLookUp | 80 | How high you can look above the horizon, degrees. The barrel still can't go past the turret's own limit |
 
 **[Overlay]**
@@ -294,7 +365,7 @@ something went wrong in game, attach `BepInEx\LogOutput.log` from your game fold
 ## Credits
 
 - Missile icons (R9 Stratolance, RAM-45) - thanks **EW-25 Medusa**!
-- Compatibility with Aryx's mods (Weapons Pack, MC-260 Chimera, Aryx Naval Expansion) - thanks **Aryx**!
+- Integration with Weapons Pack, MC-260 Chimera and Naval Expansion by **Aryx**. Their embedded bundles require [Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases/releases). PlayableVehicles runs without it. After loading a mission, check `BepInEx/config/PlayableVehicles_Units.txt` for the additional ships. Only ship AI controllers that were active before boarding are restored on exit.
 - Compatibility with P2082 Team's naval mods (Expansion '82) - thanks **P2082 Team**!
 - Ship gameplay (turret modes, throttle detent with auto-stop, naval map UI) was first prototyped as a stand-alone plugin by **Marcel_D'avis** and integrated here - thank you!
 

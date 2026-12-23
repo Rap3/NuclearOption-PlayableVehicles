@@ -11,7 +11,7 @@ namespace PlayableVehicles
         public float Lifetime;
         public Rigidbody InheritVelocityFrom;
 
-        public Vector3 InheritedVelocity => InheritVelocityFrom != null ? InheritVelocityFrom.velocity : Vector3.zero;
+        public Vector3 InheritedVelocity => InheritVelocityFrom != null ? InheritVelocityFrom.linearVelocity : Vector3.zero;
     }
 
     internal static class Ballistics

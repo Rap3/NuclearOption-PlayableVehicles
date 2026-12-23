@@ -6,6 +6,8 @@ namespace PlayableVehicles
     internal sealed class AimWidget : HudWidget
     {
         private const float OnTargetToleranceDegrees = 0.75f;
+        public static bool Ready(bool onTarget, bool reloading, bool outOfRange, bool blocked)
+            => onTarget && !reloading && !outOfRange && !blocked;
         private const float BlockedMargin = 15f;
         private const float BlockedFraction = 0.05f;
         private const float BlockedAngleDegrees = 4f;
@@ -93,7 +95,7 @@ namespace PlayableVehicles
             if (_label.gameObject.activeSelf != show) _label.gameObject.SetActive(show);
             if (!show) return;
 
-            int key = (int)impact * 1000000 + Mathf.RoundToInt(distance);
+            int key = (int)impact * 1000000 + (impact == Impact.OutOfReach ? 0 : Mathf.RoundToInt(distance));
             if (key == _labelKey) return;
             _labelKey = key;
             switch (impact)
@@ -161,7 +163,7 @@ namespace PlayableVehicles
             }
             if (_gun.Circle != null)
             {
-                bool ready = onTarget && !reloading && !outOfRange;
+                bool ready = Ready(onTarget, reloading, outOfRange, blocked);
                 if (_gun.Circle.enabled != ready) _gun.Circle.enabled = ready;
             }
             _gun.Cross.color = outOfRange ? HudStyle.Alert

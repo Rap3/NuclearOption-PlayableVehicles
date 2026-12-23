@@ -63,7 +63,7 @@ namespace PlayableVehicles
         {
             try
             {
-                if (SpawnScreen.SelectShip(__instance.unit)) return false;
+                if (SpawnScreen.NavalMode && SpawnScreen.Active && __instance.unit is Ship) return true;
                 if (SpawnScreen.SelectLandingShip(__instance.unit)) return false;
                 if (SpawnScreen.SelectFob(__instance.unit)) return false;
             }
@@ -123,6 +123,7 @@ namespace PlayableVehicles
             try
             {
                 if ((!VehicleSession.IsActive && !ShipSession.IsActive && !BuildingSession.IsActive) || !DynamicMap.mapMaximized) return;
+                if (SpawnScreen.Current == SpawnScreen.Mode.Air && SpawnScreen.CanSelectAircraftFromVehicle) return;
                 __instance.HideAirbases();
                 { GameplayUI single = SceneSingleton<GameplayUI>.i; if (single != null) single.HideSelectAirbase(); }
             }

@@ -69,9 +69,15 @@ namespace PlayableVehicles
             }
         }
 
-        public static void OnDisconnected()
+        public static void ResetMission()
         {
             _pending = null;
+            _nextInputTime = 0f;
+        }
+
+        public static void OnDisconnected()
+        {
+            ResetMission();
             if (ShipSession.IsActive && ShipSession.IsClientDriver) ShipSession.EndFromHost("Disconnected from host");
         }
 

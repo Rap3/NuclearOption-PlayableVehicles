@@ -16,11 +16,9 @@ namespace PlayableVehicles
             public Unit LastBulletUnit;
             public float LastBulletTime;
             public float LastInputTime;
-            public bool HasInputSeq;
-            public ushort LastInputSeq;
+            public RemoteInput Input;
             public float NextDamageDirectionTime;
             public float NextEchoTime;
-            public float NextInputAt;
             public float NextDeployAt;
             public float NextLogisticsAt;
             public float NextIncomingHitTime;
@@ -33,7 +31,6 @@ namespace PlayableVehicles
         }
 
         private const float HitDedupWindow = 0.1f;
-        private const float MinInputInterval = 0.03f;
         private const float MinDeployInterval = 0.25f;
         internal const float MinLogisticsInterval = 0.25f;
         private const float MinEnterInterval = 0.4f;
@@ -84,18 +81,19 @@ namespace PlayableVehicles
             try
             {
                 driver.Init(vehicle, VehicleDriver.DriveMode.ServerForClient);
+                driver.Turrets.RemoteNotice = kind => connection.Send(new PvNotice { VehicleId = vehicle.persistentID.Id, Kind = kind }, Channel.Reliable);
+                KillCredit.Begin(vehicle, player);
             }
             catch (Exception e)
             {
                 ModLog.Warning("Multiplayer: driver init failed on " + vehicle.unitName + ": " + e);
-                try { driver.Release(); } catch { }
-                driver.enabled = false;
+                driver.Turrets.RemoteNotice = null;
+                Plugin.Cleanup("Remote vehicle driver", driver.Release);
+                Plugin.Cleanup("Remote control", () => ControlRegistry.Forget(vehicle));
+                Plugin.Cleanup("Remote kill credit", () => KillCredit.End(vehicle));
                 Reply(connection, message.VehicleId, PvReply.Destroyed);
                 return;
             }
-            driver.Turrets.RemoteNotice = kind => connection.Send(new PvNotice { VehicleId = vehicle.persistentID.Id, Kind = kind }, Channel.Reliable);
-            KillCredit.Begin(vehicle, player);
-
             _sessions.Add(new Session { Connection = connection, Vehicle = vehicle, Driver = driver, LastInputTime = Time.unscaledTime });
             Reply(connection, message.VehicleId, PvReply.Granted);
             LogisticsLink.SendState(connection, vehicle);
@@ -115,16 +113,10 @@ namespace PlayableVehicles
         {
             Session session = Find(connection);
             if (session == null || session.Vehicle == null || session.Vehicle.persistentID.Id != message.VehicleId) return;
+            if (!RemoteInput.Valid(message)) return;
+            bool accepted = session.Input.Accept(message.Seq, Time.unscaledTime, out int delta);
+            if (!accepted) return;
             session.LastInputTime = Time.unscaledTime;
-            if (Time.unscaledTime < session.NextInputAt) return;
-            session.NextInputAt = Time.unscaledTime + MinInputInterval;
-            if (session.HasInputSeq)
-            {
-                int delta = unchecked((short)(message.Seq - session.LastInputSeq));
-                if (delta <= 0) return;
-            }
-            session.HasInputSeq = true;
-            session.LastInputSeq = message.Seq;
             session.Driver.ApplyRemoteInput(message);
 
             if (Time.unscaledTime >= session.NextEchoTime)
@@ -219,7 +211,6 @@ namespace PlayableVehicles
                 {
                     session.Driver.Turrets.RemoteNotice = null;
                     session.Driver.Release();
-                    session.Driver.enabled = false;
                 }
             }
             catch (Exception e)

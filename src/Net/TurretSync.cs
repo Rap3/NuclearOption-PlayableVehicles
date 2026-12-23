@@ -8,7 +8,6 @@ namespace PlayableVehicles
     {
         private const float SendInterval = 1f / 15f;
         private const float KeepAliveInterval = 0.4f;
-        private const float AimDeltaSqr = 0.01f;
         private const float StaleTimeout = 1f;
 
         private sealed class SentAim
@@ -53,19 +52,20 @@ namespace PlayableVehicles
 
         private static void Broadcast(GroundVehicle vehicle, VehicleDriver driver, INetworkPlayer exclude)
         {
-            if (vehicle == null || vehicle.disabled || driver == null) return;
+            if (!NetBridge.HasObserver(exclude) || vehicle == null || vehicle.disabled || driver == null) return;
 
             uint id = vehicle.persistentID.Id;
             TurretController turrets = driver.Turrets;
+            if (!turrets.HasTurrets) return;
             byte station = (byte)Mathf.Clamp(turrets.SelectedStationIndex, 0, 255);
             GlobalPosition stationAim = turrets.StationAimPoint.ToGlobalPosition();
             GlobalPosition freeAim = turrets.CurrentAimPoint.ToGlobalPosition();
             float now = Time.unscaledTime;
             if (_sent.TryGetValue(id, out SentAim prev)
                 && prev.Station == station
-                && (stationAim - prev.StationAim).sqrMagnitude < AimDeltaSqr
-                && (freeAim - prev.FreeAim).sqrMagnitude < AimDeltaSqr
-                && now < prev.KeepAliveAt)
+                && now < prev.KeepAliveAt
+                && AimReplication.Unchanged((stationAim - prev.StationAim).sqrMagnitude, (turrets.StationAimPoint - vehicle.transform.position).sqrMagnitude)
+                && AimReplication.Unchanged((freeAim - prev.FreeAim).sqrMagnitude, (turrets.CurrentAimPoint - vehicle.transform.position).sqrMagnitude))
             {
                 return;
             }
@@ -159,6 +159,7 @@ namespace PlayableVehicles
 
         private static void Aim(RemoteAim aim)
         {
+            if (aim.Vehicle.TryGetComponent<HltTbmPose>(out _)) return;
             List<WeaponStation> stations = aim.Vehicle.weaponStations;
             WeaponStation station = stations != null && aim.Station < stations.Count ? stations[aim.Station] : null;
             Vector3 stationAim = aim.StationAim.ToLocalPosition();

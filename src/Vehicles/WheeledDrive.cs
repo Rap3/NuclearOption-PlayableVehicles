@@ -14,6 +14,17 @@ namespace PlayableVehicles
 
         public static readonly Dictionary<string, WheeledSpec> ByPrefab = new Dictionary<string, WheeledSpec>();
 
+        public float SteeringPivot()
+        {
+            int firstFixed = Mathf.Clamp(SteeredAxles, 1, Mathf.Max(1, AxleZ.Length - 1));
+            float rear = 0f;
+            for (int i = firstFixed; i < AxleZ.Length; i++) rear += AxleZ[i];
+            return rear / Mathf.Max(1, AxleZ.Length - firstFixed);
+        }
+
+        public float WheelAngle(int axle, float x, float pivot, float radius)
+            => axle >= SteeredAxles ? 0f : Mathf.Atan((AxleZ[axle] - pivot) / (radius - x));
+
         static WheeledSpec()
         {
             foreach (string prefab in new[] { "AFV8_IFV", "AFV8_APC", "AFV8_SAM" })
@@ -34,13 +45,14 @@ namespace PlayableVehicles
                     AxleZ = new[] { 1.5f, -0.4f, -2.26f }, TrackHalf = 1.205f, WheelRadius = 0.605f, WheelBottomY = -1.479f,
                 });
             }
-            foreach (string prefab in new[] { "HLT-FC", "HLT-FT", "HLT-L", "HLT-M", "HLT-MArt", "HLT-R", "HLT-T" })
+            foreach (string prefab in new[] { "HLT-FC", "HLT-FT", "HLT-L", "HLT-M", "HLT-MArt", "HLT-R", "HLT-T", "Aryx_MC260_HLT-M" })
             {
                 Add(new WheeledSpec
                 {
                     Prefab = prefab, Prototype = "HEMTT A4", PowerKw = 373f, MaxRpm = 2100f, IdleRpm = 650f,
                     Gears = Allison6, TopKmh = 100f, ReverseKmh = 20f, CenterOfMassY = 0.1f,
-                    AxleZ = new[] { 2.74f, 1.25f, -2.5f, -4.01f }, SteeredAxles = 2, TrackHalf = 1.04f, WheelRadius = 0.669f, WheelBottomY = -0.952f,
+                    AxleZ = new[] { prefab == "Aryx_MC260_HLT-M" ? 2.739f : 2.74f, 1.25f, -2.5f, -4.01f },
+                    SteeredAxles = 2, TrackHalf = 1.04f, WheelRadius = 0.669f, WheelBottomY = -0.952f,
                 });
             }
             foreach (string prefab in new[] { "Truck2-CRAM", "Truck2-FC", "Truck2-FT", "Truck2-L", "Truck2-LADS", "Truck2-M", "Truck2-R", "Truck2-TBM", "Truck2-TBM-N", "Truck2-MLRS", "Truck2-RSAM", "Truck2-T" })
@@ -84,27 +96,19 @@ namespace PlayableVehicles
                     AxleZ = new[] { 0.79f, 0.08f, -0.65f }, TrackHalf = 0.65f, WheelRadius = 0.324f, WheelBottomY = -0.771f,
                 });
             }
-            foreach (string prefab in new[] { "Aryx_HLT_HSM", "Aryx_HLT_HAIL" })
+            WheeledSpec hlt = ByPrefab["HLT-M"];
+            foreach (string prefab in new[] { "Aryx_HLT_HSM", "Aryx_HLT_HAIL", "Aryx_HLT_HSM_Nuclear" })
             {
                 Add(new WheeledSpec
                 {
                     Prefab = prefab, Prototype = "MZKT-79221", PowerKw = 588f, MaxRpm = 2000f, IdleRpm = 700f,
-                    Gears = new[] { 4.5f, 3.2f, 2.3f, 1.7f, 1.3f, 1.0f, 0.85f, 0.75f }, TopKmh = 100f, ReverseKmh = 15f, CenterOfMassY = 0.1f,
-                    AxleZ = new[] { 3.479f, 1.99f, -1.83f, -3.3f, -4.81f }, SteeredAxles = 2, TrackHalf = 1.19f, WheelRadius = 0.616f, WheelBottomY = -0.9f,
+                    Gears = new[] { 4.5f, 3.2f, 2.3f, 1.7f, 1.3f, 1.0f, 0.85f, 0.75f }, TopKmh = 100f, ReverseKmh = 15f,
+                    AxleZ = new[] { 3.479f, 1.99f, -1.83f, -3.3f, -4.81f },
+                    SteeredAxles = hlt.SteeredAxles, MaxSteerDeg = hlt.MaxSteerDeg,
+                    TrackHalf = hlt.TrackHalf, WheelRadius = hlt.WheelRadius, WheelBottomY = hlt.WheelBottomY,
+                    CenterOfMassY = hlt.CenterOfMassY,
                 });
             }
-            Add(new WheeledSpec
-            {
-                Prefab = "Aryx_HLT_HSM_Nuclear", Prototype = "MZKT-79221", PowerKw = 588f, MaxRpm = 2000f, IdleRpm = 700f,
-                Gears = new[] { 4.5f, 3.2f, 2.3f, 1.7f, 1.3f, 1.0f, 0.85f, 0.75f }, TopKmh = 100f, ReverseKmh = 15f, CenterOfMassY = 0.1f,
-                AxleZ = new[] { 3.479f, 1.99f, -1.83f, -3.3f, -4.81f }, SteeredAxles = 2, TrackHalf = 0.97f, WheelRadius = 0.616f, WheelBottomY = -0.9f,
-            });
-            Add(new WheeledSpec
-            {
-                Prefab = "Aryx_MC260_HLT-M", Prototype = "HEMTT A4", PowerKw = 373f, MaxRpm = 2100f, IdleRpm = 650f,
-                Gears = Allison6, TopKmh = 100f, ReverseKmh = 20f, CenterOfMassY = 0.1f,
-                AxleZ = new[] { 2.739f, 1.25f, -2.5f, -4.01f }, SteeredAxles = 2, TrackHalf = 1.04f, WheelRadius = 0.617f, WheelBottomY = -0.9f,
-            });
         }
 
         private static float[] Allison6 => new[] { 3.5f, 1.9f, 1.44f, 1.0f, 0.74f, 0.64f };
@@ -118,7 +122,7 @@ namespace PlayableVehicles
     internal sealed class WheeledDrive : IGroundDrive, IWheelSteer
     {
         private const float TravelUp = 0.25f;
-        private const float TravelDown = 0.15f;
+        private const float TravelDown = Suspension.StaticCompression;
         private const float StaticDeflection = 0.10f;
         private const float BumpRatio = 0.3f;
         private const float ReboundRatio = 0.9f;
@@ -155,26 +159,13 @@ namespace PlayableVehicles
             public Vector3 Normal;
             public float Load;
             public Surface Surface;
+            public Grip Grip;
             public Rigidbody Support;
             public float Steer;
             public float Spring;
             public float Bump;
             public float Rebound;
             public float MaxLoad;
-        }
-
-        private struct Grip
-        {
-            public float Mu;
-            public float Rolling;
-            public bool Rough;
-
-            public Grip(float mu, float rolling, bool rough)
-            {
-                Mu = mu;
-                Rolling = rolling;
-                Rough = rough;
-            }
         }
 
         private static readonly Grip[] Grips =
@@ -185,11 +176,15 @@ namespace PlayableVehicles
             new Grip(0.78f, 0.050f, true),
             new Grip(0.75f, 0.065f, true),
             new Grip(0.80f, 0.030f, true),
+            new Grip(0.56f, 0.086f, true, 0.012f),
         };
 
         private readonly RaycastHit[] _hits = new RaycastHit[16];
+        private readonly int[] _surfaceVotes = new int[Grips.Length];
         private readonly Powertrain _engine = new Powertrain();
         private Wheel[] _wheels;
+        private TyreState[] _tyres;
+        private LimitedSlipDrive _differential;
         private WheeledSpec _spec;
         private GroundVehicle _vehicle;
         private Rigidbody _rb;
@@ -240,12 +235,19 @@ namespace PlayableVehicles
             return _wheels != null && i >= 0 && i < _wheels.Length ? _wheels[i].Steer * Mathf.Rad2Deg : 0f;
         }
 
+        public float WheelSpeed(int axle, int side, float fallback)
+        {
+            int i = axle * 2 + side;
+            return _tyres != null && i >= 0 && i < _tyres.Length
+                ? _tyres[i].Speed : fallback;
+        }
+
         private const float VisualOverTravel = 0.2f;
 
         public float WheelLift(int axle, int side)
         {
             int i = axle * 2 + side;
-            if (_wheels == null || i < 0 || i >= _wheels.Length || !_wheels[i].Contact) return -TravelDown;
+            if (_wheels == null || i < 0 || i >= _wheels.Length) return -TravelDown;
             return Mathf.Clamp(_wheels[i].Compression - TravelDown, -TravelDown, TravelUp + VisualOverTravel);
         }
         public bool Init(GroundVehicle vehicle, Rigidbody rb, bool ai)
@@ -259,7 +261,7 @@ namespace PlayableVehicles
             _mass = _spec.MassOf(vehicle);
             _specMass = _mass;
             Registry[vehicle] = this;
-            BuildWheels();
+            BuildWheels(!ai);
             _steerAngle = 0f;
             _engine.Init(_spec);
             return true;
@@ -339,8 +341,8 @@ namespace PlayableVehicles
             ModLog.Info("Trailer drive " + _spec.Prefab + ": wheels " + locals.Count + ", axles " + axleZ.Count
                 + " (z " + string.Join("/", axleZ.ConvertAll(z => z.ToString("0.0")).ToArray()) + "), track " + (track * 2f).ToString("0.0")
                 + ", radius " + radius.ToString("0.00") + ", mass " + _mass.ToString("0"));
-            _rb.drag = 0f;
-            _rb.angularDrag = 0.5f;
+            _rb.linearDamping = 0f;
+            _rb.angularDamping = 0.5f;
             _rb.centerOfMass = new Vector3(0f, _spec.WheelBottomY + TowedCoMHeight, 0f);
             return true;
         }
@@ -354,7 +356,7 @@ namespace PlayableVehicles
             if (Mathf.Abs(mass - _payloadMass) < 1f) return;
             _payloadMass = mass;
             _mass = _specMass + _payloadMass;
-            BuildWheels();
+            BuildWheels(_tyres != null);
         }
 
         public void SetTowedBrake(float brake)
@@ -362,13 +364,10 @@ namespace PlayableVehicles
             _towBrake = Mathf.Clamp01(brake);
         }
 
-        private void BuildWheels()
+        private void BuildWheels(bool player = false)
         {
             int axles = _spec.AxleZ.Length;
-            int steered = Mathf.Clamp(_spec.SteeredAxles, 1, Mathf.Max(1, axles - 1));
-            float rear = 0f;
-            for (int a = steered; a < axles; a++) rear += _spec.AxleZ[a];
-            _pivotZ = rear / Mathf.Max(1, axles - steered);
+            _pivotZ = _spec.SteeringPivot();
             _wheelbase = Mathf.Max(0.5f, _spec.AxleZ[0] - _pivotZ);
 
             var wheels = new List<Wheel>();
@@ -394,25 +393,29 @@ namespace PlayableVehicles
             for (int a = 0; a < axles; a++) moment += (_spec.AxleZ[a] - mean) * _spec.AxleZ[a];
             float slope = Mathf.Abs(moment) > 1e-4f ? -axles * mean / moment : 0f;
             float weight = _mass * Physics.gravity.magnitude;
+            float[] axleLoads = player ? new float[axles] : null;
             for (int i = 0; i < _wheels.Length; i++)
             {
                 ref Wheel w = ref _wheels[i];
                 float share = Mathf.Clamp(1f + slope * (w.Z - mean), 0.5f, 1.5f);
                 float load = weight / _wheels.Length * share;
+                if (player) axleLoads[w.Axle] += load;
                 w.Spring = load / StaticDeflection;
                 float critical = 2f * Mathf.Sqrt(w.Spring * load / Physics.gravity.magnitude);
                 w.Bump = BumpRatio * critical;
                 w.Rebound = ReboundRatio * critical;
                 w.MaxLoad = MaxLoadG * load;
             }
+            _tyres = player ? new TyreState[_wheels.Length] : null;
+            _differential = player ? new LimitedSlipDrive(axleLoads) : null;
         }
 
         public void ApplyBody()
         {
             _rb.mass = _mass;
             _rb.centerOfMass = new Vector3(0f, _spec.CenterOfMassY, 0f);
-            _rb.drag = 0f;
-            _rb.angularDrag = 0.5f;
+            _rb.linearDamping = 0f;
+            _rb.angularDamping = 0.5f;
         }
 
         public void Step(float throttle, float steer)
@@ -430,7 +433,7 @@ namespace PlayableVehicles
             SampleContacts(t, dt);
 
             Vector3 forward = t.forward;
-            Speed = Vector3.Dot(_rb.velocity, forward);
+            Speed = Vector3.Dot(_rb.linearVelocity, forward);
 
             float v = Mathf.Abs(Speed);
             float maxAngle = _spec.MaxSteerDeg * Mathf.Deg2Rad / (1f + v * v / (SteerFadeSpeed * SteerFadeSpeed));
@@ -440,10 +443,22 @@ namespace PlayableVehicles
 
             float totalLoad = 0f;
             float relativeSpeedSum = 0f;
+            float spinSum = 0f;
             int touching = 0;
             for (int i = 0; i < _wheels.Length; i++)
             {
                 ref Wheel wheel = ref _wheels[i];
+                if (_tyres != null)
+                {
+                    spinSum += _differential.Share(i) * _tyres[i].Spin;
+                    float capacity = 0f;
+                    if (wheel.Contact && wheel.Load > 0f)
+                    {
+                        float ratio = wheel.Load / (wheel.Spring * StaticDeflection);
+                        capacity = wheel.Load * wheel.Grip.TyreMu(ratio, false) * _tyres[i].GripFactor;
+                    }
+                    _differential.SetWheel(i, capacity, _tyres[i].Spin);
+                }
                 if (!wheel.Contact || wheel.Load <= 0f) continue;
                 totalLoad += wheel.Load;
                 wheel.RelativeVelocity = _rb.GetPointVelocity(wheel.Point);
@@ -454,10 +469,15 @@ namespace PlayableVehicles
             bool parked = !_towed && Mathf.Abs(throttle) < 0.05f && totalLoad > 0f
                 && relativeSpeedSum < ParkSpeed * totalLoad;
             float demand = Mathf.Abs(throttle);
-            if (!_towed) _engine.Update(throttle, false, demand, Speed);
+            if (!_towed)
+            {
+                float spinSpeed = throttle * spinSum > 0f ? Mathf.Abs(spinSum) : 0f;
+                _engine.Update(throttle, false, demand, Speed, spinSpeed);
+            }
 
             float drive = 0f;
             float brake = 0f;
+            bool service = false;
             float engine = 0f;
             if (_towed)
             {
@@ -474,6 +494,7 @@ namespace PlayableVehicles
             else if (Mathf.Abs(Speed) > 0.5f && Mathf.Sign(throttle) != Mathf.Sign(Speed))
             {
                 brake = Mathf.Abs(throttle);
+                service = true;
             }
             else
             {
@@ -496,16 +517,26 @@ namespace PlayableVehicles
                 }
             }
             Brake = brake;
+            float gearSpeed = _tyres != null ? _engine.GearSpeed : 0f;
+            if (_tyres != null && drive < 0f) drive *= Powertrain.ReverseScale(Speed, gearSpeed);
+            _differential?.Split(drive, Speed, dt);
 
             int paved = 0;
-            int[] surfaceVotes = new int[6];
+            int[] surfaceVotes = _surfaceVotes;
+            System.Array.Clear(surfaceVotes, 0, surfaceVotes.Length);
             float maxStopPerWheel = _mass / Mathf.Max(1, touching) / dt;
             Vector3 up = t.up;
             float restRate = GroundProbe.RestDampingRate(dt);
             for (int i = 0; i < _wheels.Length; i++)
             {
                 ref Wheel w = ref _wheels[i];
-                if (!w.Contact || w.Load <= 0f) { w.RestDeflection = Vector3.zero; continue; }
+                if (!w.Contact || w.Load <= 0f)
+                {
+                    if (_tyres != null)
+                        _tyres[i].FreeSpin(dt, Speed, _differential.Force(i), brake, w.Spring * StaticDeflection, gearSpeed);
+                    w.RestDeflection = Vector3.zero;
+                    continue;
+                }
                 surfaceVotes[(int)w.Surface]++;
                 if (w.Surface == Surface.Paved) paved++;
 
@@ -517,26 +548,38 @@ namespace PlayableVehicles
                 float vLong = Vector3.Dot(pv, fwd);
                 float vLat = Vector3.Dot(pv, side);
 
-                Grip grip = Grips[(int)w.Surface];
-                float mu = _payloadMass > 0f && !parked ? grip.Mu * PayloadGripBoost : grip.Mu;
-                float limit = grip.Mu * w.Load;
+                Grip grip = w.Grip;
+                float staticLoad = w.Spring * StaticDeflection;
+                float loadRatio = staticLoad > 0f ? w.Load / staticLoad : 1f;
+                float contactMu = grip.TyreMu(loadRatio, parked);
+                float limit = contactMu * w.Load;
+                float lateralBoost = _payloadMass > 0f && !parked ? PayloadGripBoost : 1f;
                 float share = totalLoad > 0f ? w.Load / totalLoad : 0f;
-                float rolling = grip.Rolling * (grip.Rough ? 1f + vLong * vLong / (RoughSpeed * RoughSpeed) : 1f);
+                float rolling = grip.RollingAt(vLong, RoughSpeed, loadRatio);
 
-                float own = drive * share;
+                float own = _differential != null ? _differential.Force(i) : drive * share;
                 float fLong = own;
                 float fLat = 0f;
                 if (parked)
                 {
+                    if (_tyres != null) _tyres[i] = default;
                     Vector3 friction = GroundProbe.RestFriction(normal, pv, Physics.gravity, _mass * share, restRate, dt, limit, ref w.RestDeflection);
                     fLong = Vector3.Dot(friction, fwd);
                     fLat = Vector3.Dot(friction, side);
+                }
+                else if (_tyres != null)
+                {
+                    w.RestDeflection = Vector3.zero;
+                    Vector2 forces = _tyres[i].Step(dt, vLong, vLat, own, brake, service, w.Load, staticLoad,
+                        limit, rolling, lateralBoost, maxStopPerWheel, gearSpeed);
+                    fLong = forces.x;
+                    fLat = forces.y;
                 }
                 else
                 {
                     w.RestDeflection = Vector3.zero;
                     fLong -= brake * limit * GroundProbe.Tanh(vLong / LongSlipScale);
-                    fLat = -mu * w.Load * GroundProbe.Tanh(vLat / Mathf.Max(LateralSlipScale, Mathf.Abs(vLong) * PeakSlipTan));
+                    fLat = -limit * lateralBoost * GroundProbe.Tanh(vLat / Mathf.Max(LateralSlipScale, Mathf.Abs(vLong) * PeakSlipTan));
                     fLong -= rolling * w.Load * GroundProbe.Tanh(vLong / 0.3f);
                     float stopLong = maxStopPerWheel * Mathf.Abs(vLong);
                     float resist = fLong - own;
@@ -545,12 +588,15 @@ namespace PlayableVehicles
                     if (Mathf.Abs(fLat) > stopLat) fLat = Mathf.Sign(fLat) * stopLat;
                 }
 
-                float total = Mathf.Sqrt(fLong * fLong + fLat * fLat);
-                if (total > limit && total > 0f)
+                if (parked || _tyres == null)
                 {
-                    float k = limit / total;
-                    fLong *= k;
-                    fLat *= k;
+                    float total = Mathf.Sqrt(fLong * fLong + fLat * fLat);
+                    if (total > limit && total > 0f)
+                    {
+                        float k = limit / total;
+                        fLong *= k;
+                        fLat *= k;
+                    }
                 }
 
                 _rb.AddForceAtPosition(normal * w.Load + fwd * fLong + side * fLat, w.Point);
@@ -610,7 +656,7 @@ namespace PlayableVehicles
                 _dustWheel = (_dustWheel + 1) % _wheels.Length;
                 Wheel wheel = _wheels[_dustWheel];
                 if (!wheel.Contact) continue;
-                _vehicle.ContactDustParticles(wheel.Point);
+                if (SurfaceMap.AllowsDust(wheel.Surface)) _vehicle.ContactDustParticles(wheel.Point);
                 return;
             }
         }
@@ -627,12 +673,13 @@ namespace PlayableVehicles
                     continue;
                 }
                 float radius = _wheelbase / tan;
-                w.Steer = Mathf.Atan((w.Z - _pivotZ) / (radius - w.X));
+                w.Steer = _spec.WheelAngle(w.Axle, w.X, _pivotZ, radius);
             }
         }
 
         private void SampleContacts(Transform t, float dt)
         {
+            float blend = Grip.BlendFactor(dt);
             float travel = TravelUp + TravelDown;
             float preload = TravelDown - StaticDeflection;
             for (int i = 0; i < _wheels.Length; i++)
@@ -651,15 +698,19 @@ namespace PlayableVehicles
                     continue;
                 }
                 w.Compression = travel - distance;
-                float rate = hadContact && dt > 0f ? (w.Compression - previous) / dt : 0f;
-                w.Load = GroundProbe.SpringLoad(w.Compression, travel, preload, rate, w.Spring, w.Bump, w.Rebound, w.MaxLoad);
-                w.Contact = w.Load > 0f;
                 w.Point = ground.point;
                 w.Normal = ground.normal;
                 Rigidbody body = ground.collider.attachedRigidbody;
                 w.Support = body != null && body != _rb ? body : null;
-                if (w.Support != previousSupport) w.RestDeflection = Vector3.zero;
+                bool sameSupport = w.Support == previousSupport;
+                if (!sameSupport && _tyres != null) _tyres[i] = default;
+                if (!sameSupport) w.RestDeflection = Vector3.zero;
+                float rate = Suspension.Rate(previous, w.Compression, dt, sameSupport);
+                w.Load = Suspension.SpringLoad(w.Compression, travel, preload, rate, w.Spring, w.Bump, w.Rebound, w.MaxLoad);
+                w.Contact = w.Load > 0f;
                 w.Surface = SurfaceMap.At(ground.point, ground.collider);
+                Grip target = Grips[(int)w.Surface];
+                w.Grip = previous > 0f && sameSupport ? w.Grip.Approach(target, blend) : target;
             }
 
             for (int i = 0; i + 1 < _wheels.Length; i += 2)
@@ -668,8 +719,11 @@ namespace PlayableVehicles
                 ref Wheel r = ref _wheels[i + 1];
                 if (!l.Contact || !r.Contact) continue;
                 float force = AntiRoll * 0.5f * (l.Spring + r.Spring) * (Mathf.Min(l.Compression, travel) - Mathf.Min(r.Compression, travel));
-                l.Load = Mathf.Clamp(l.Load + force, 0f, l.MaxLoad);
-                r.Load = Mathf.Clamp(r.Load - force, 0f, r.MaxLoad);
+                float transfer = Suspension.Transfer(force, l.Load, r.Load, l.MaxLoad, r.MaxLoad);
+                l.Load += transfer;
+                r.Load -= transfer;
+                l.Contact = l.Load > 0f;
+                r.Contact = r.Load > 0f;
             }
         }
     }

@@ -327,7 +327,7 @@ namespace PlayableVehicles
             float excess = Mathf.Max(0f, size.size.z - bed.Length);
             if (excess > 0.01f) bedCenter.z -= excess * 0.5f + Cargo.CargoBackMargin;
             Vector3 position = t.TransformPoint(bedCenter) - rotation * bottomCenter;
-            _rb.velocity = truck.rb != null ? truck.rb.velocity : Vector3.zero;
+            _rb.linearVelocity = truck.rb != null ? truck.rb.linearVelocity : Vector3.zero;
             _rb.angularVelocity = Vector3.zero;
             _rb.position = position;
             _rb.rotation = rotation;
@@ -363,7 +363,7 @@ namespace PlayableVehicles
             Quaternion rotation = Quaternion.LookRotation(Vector3.ProjectOnPlane(t.forward, Vector3.up), Vector3.up);
             Vector3 bottomCenter = new Vector3(size.center.x, size.min.y, size.center.z);
             Vector3 position = ground + Vector3.up * 0.1f - rotation * bottomCenter;
-            container.rb.velocity = Vector3.zero;
+            container.rb.linearVelocity = Vector3.zero;
             container.rb.angularVelocity = Vector3.zero;
             container.rb.position = position;
             container.rb.rotation = rotation;

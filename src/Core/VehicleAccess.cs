@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Text;
-using BepInEx;
 using Mirage;
 using NuclearOption.Networking;
 
@@ -29,8 +26,6 @@ namespace PlayableVehicles
         private static string _parsedPricesRaw;
         private static readonly Dictionary<string, float> _priceOverrides = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
 
-        private static int _exportedCount = -1;
-
         public static VehicleAccessMode Mode => ModConfig.VehicleAccess.Value;
         public static bool AllowSpectatorNeutral => !NetBridge.IsServer && _clientHasRules
             ? _clientAllowSpectatorNeutral
@@ -42,12 +37,15 @@ namespace PlayableVehicles
             ? _clientMaxVehicles
             : ModConfig.MaxVehiclesPerPlayer.Value;
 
+        internal static bool RequiresOwnership(VehicleAccessMode mode, bool localHost, bool hostFollowsAccess)
+            => mode != VehicleAccessMode.Open && (!localHost || hostFollowsAccess);
+
         public static bool CanDrive(Player player, GroundVehicle vehicle, bool localHost)
         {
             if (player == null || vehicle == null) return false;
             if (player.HQ == null) return AllowSpectatorNeutral && vehicle.NetworkHQ == null;
-            if (Mode == VehicleAccessMode.Open) return true;
-            if (localHost && !ModConfig.HostFollowsAccess.Value) return true;
+            if (vehicle.NetworkHQ != player.HQ) return false;
+            if (!RequiresOwnership(Mode, localHost, ModConfig.HostFollowsAccess.Value)) return true;
 
             if (PurchaseServer.TryGetBuyer(vehicle, out Player buyer))
             {
@@ -60,8 +58,8 @@ namespace PlayableVehicles
         {
             if (player == null || ship == null) return false;
             if (player.HQ == null) return AllowSpectatorNeutral && ship.NetworkHQ == null;
-            if (Mode == VehicleAccessMode.Open) return true;
-            if (localHost && !ModConfig.HostFollowsAccess.Value) return true;
+            if (ship.NetworkHQ != player.HQ) return false;
+            if (!RequiresOwnership(Mode, localHost, ModConfig.HostFollowsAccess.Value)) return true;
 
             if (PurchaseServer.TryGetShipBuyer(ship, out Player buyer))
             {
@@ -142,113 +140,6 @@ namespace PlayableVehicles
             _clientMultiplyCustom = false;
             _parsedBlacklistRaw = null;
             _parsedPricesRaw = null;
-        }
-
-        public static void ExportUnitsList(Encyclopedia encyclopedia)
-        {
-            if (encyclopedia == null) return;
-            int vCount = encyclopedia.vehicles != null ? encyclopedia.vehicles.Count : 0;
-            int sCount = encyclopedia.ships != null ? encyclopedia.ships.Count : 0;
-            int total = vCount * 1000 + sCount;
-            if (total == _exportedCount) return;
-            _exportedCount = total;
-
-            try
-            {
-                string dir = Paths.ConfigPath;
-                if (string.IsNullOrEmpty(dir)) return;
-                Directory.CreateDirectory(dir);
-                string path = Path.Combine(dir, "PlayableVehicles_Units.txt");
-
-                var sb = new StringBuilder();
-                sb.AppendLine("# ==============================================================================");
-                sb.AppendLine("# PlayableVehicles - Discovered Controllable Units");
-                sb.AppendLine("# ==============================================================================");
-                sb.AppendLine("# Copy the ID (first column) into BepInEx\\config\\PlayableVehicles.cfg under [Server]:");
-                sb.AppendLine("#");
-                sb.AppendLine("#   Blacklist example:");
-                sb.AppendLine("#     UnitBlacklist = MBT, Truck2-MLRS, HLT-MART");
-                sb.AppendLine("#");
-                sb.AppendLine("#   Custom price example (supports k / M / B suffixes):");
-                sb.AppendLine("#     VehiclePriceOverrides = MBT=15M, HLT-MART=25M, LightTruck1_AA=500k");
-                sb.AppendLine("#");
-                sb.AppendLine("# (Display Name also works, e.g. Type-12 MBT, but ID is recommended.)");
-                sb.AppendLine("# ==============================================================================");
-                sb.AppendLine();
-
-                int idW = 24;
-                int nameW = 36;
-                int typeW = 8;
-                if (encyclopedia.vehicles != null)
-                {
-                    foreach (VehicleDefinition def in encyclopedia.vehicles)
-                    {
-                        if (def == null || def.unitPrefab == null || def.unitPrefab.GetComponent<GroundVehicle>() == null) continue;
-                        if (!string.IsNullOrEmpty(def.jsonKey)) idW = Math.Max(idW, def.jsonKey.Length);
-                        if (!string.IsNullOrEmpty(def.unitName)) nameW = Math.Max(nameW, def.unitName.Length);
-                        typeW = Math.Max(typeW, def.vehicleType.ToString().Length);
-                    }
-                }
-                if (encyclopedia.ships != null)
-                {
-                    foreach (ShipDefinition def in encyclopedia.ships)
-                    {
-                        if (def == null || def.unitPrefab == null || def.unitPrefab.GetComponent<Ship>() == null) continue;
-                        if (!string.IsNullOrEmpty(def.jsonKey)) idW = Math.Max(idW, def.jsonKey.Length);
-                        if (!string.IsNullOrEmpty(def.unitName)) nameW = Math.Max(nameW, def.unitName.Length);
-                    }
-                }
-
-                string fmtGround = "{0,-" + idW + "} | {1,-" + nameW + "} | {2,-" + typeW + "} | {3}";
-                string fmtSimple = "{0,-" + idW + "} | {1,-" + nameW + "} | {2}";
-                string sepGround = new string('-', idW) + "-+-" + new string('-', nameW) + "-+-" + new string('-', typeW) + "-+-" + new string('-', 13);
-                string sepSimple = new string('-', idW) + "-+-" + new string('-', nameW) + "-+-" + new string('-', 13);
-
-                sb.AppendLine("[Ground Vehicles]");
-                sb.AppendLine(string.Format(fmtGround, "ID", "Name", "Type", "Default Price"));
-                sb.AppendLine(sepGround);
-                if (encyclopedia.vehicles != null)
-                {
-                    foreach (VehicleDefinition def in encyclopedia.vehicles)
-                    {
-                        if (def == null || def.unitPrefab == null || def.unitPrefab.GetComponent<GroundVehicle>() == null) continue;
-                        if (VehicleDriver.IsStaticDefinition(def)) continue;
-                        sb.AppendLine(string.Format(fmtGround,
-                            def.jsonKey ?? "", def.unitName ?? "", def.vehicleType, UnitConverter.ValueReading(VehicleShop.BasePrice(def))));
-                    }
-                    sb.AppendLine();
-                    sb.AppendLine("[Static Emplacements]");
-                    sb.AppendLine(string.Format(fmtSimple, "ID", "Name", "Default Price"));
-                    sb.AppendLine(sepSimple);
-                    foreach (VehicleDefinition def in encyclopedia.vehicles)
-                    {
-                        if (def == null || def.unitPrefab == null || def.unitPrefab.GetComponent<GroundVehicle>() == null) continue;
-                        if (!VehicleDriver.IsStaticDefinition(def)) continue;
-                        sb.AppendLine(string.Format(fmtSimple,
-                            def.jsonKey ?? "", def.unitName ?? "", UnitConverter.ValueReading(VehicleShop.BasePrice(def))));
-                    }
-                }
-
-                sb.AppendLine();
-                sb.AppendLine("[Ships]");
-                sb.AppendLine(string.Format(fmtSimple, "ID", "Name", "Default Price"));
-                sb.AppendLine(sepSimple);
-                if (encyclopedia.ships != null)
-                {
-                    foreach (ShipDefinition def in encyclopedia.ships)
-                    {
-                        if (def == null || def.unitPrefab == null || def.unitPrefab.GetComponent<Ship>() == null) continue;
-                        sb.AppendLine(string.Format(fmtSimple,
-                            def.jsonKey ?? "", def.unitName ?? "", UnitConverter.ValueReading(ShipShop.BasePrice(def))));
-                    }
-                }
-
-                File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
-            }
-            catch (Exception e)
-            {
-                ModLog.Warning("Failed to write PlayableVehicles_Units.txt: " + e.Message);
-            }
         }
 
         private static void EnsureBlacklistParsed()

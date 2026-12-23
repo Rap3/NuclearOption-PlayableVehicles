@@ -29,7 +29,6 @@ namespace PlayableVehicles
             public Transform Pivot;
             public TextMeshProUGUI Reading;
             public TextMeshProUGUI Label;
-            public Vector2 Offset;
         }
 
         internal sealed class WeaponPanel
@@ -110,7 +109,7 @@ namespace PlayableVehicles
 
             FlightHud flightHud = SceneSingleton<FlightHud>.i;
             Transform center = flightHud != null && GameAccess.FlightHudCenter != null ? GameAccess.FlightHudCenter(flightHud) : null;
-            PrefabPlacement(extras, source.transform, center, out Vector2 offset, out float scale);
+            PrefabPlacement(extras, source.transform, center, out Vector2 sourceOffset, out float scale);
 
             FuelGauge copy = Clone(source, parent, out RectTransform root);
             if (scale > 0.01f && scale < 10f) root.localScale = Vector3.one * scale;
@@ -122,7 +121,6 @@ namespace PlayableVehicles
                 Pivot = Own(root, GameAccess.FuelGaugePivot != null ? GameAccess.FuelGaugePivot(copy) : null),
                 Reading = Own(root, GameAccess.FuelGaugeReading(copy)),
                 Label = Own(root, GameAccess.FuelGaugeLabel(copy)),
-                Offset = offset,
             };
             Object.Destroy(copy);
             if (gauge.Bar == null || gauge.Reading == null)
@@ -131,7 +129,8 @@ namespace PlayableVehicles
                 return null;
             }
             foreach (Graphic graphic in root.GetComponentsInChildren<Graphic>(true)) graphic.enabled = true;
-            ModLog.Info("Hull gauge from the fuel gauge: offset " + offset + ", size " + root.sizeDelta + ", scale " + root.localScale.x.ToString("F2"));
+            ModLog.Info("Hull gauge: ignored aircraft offset " + sourceOffset + ", anchor " + root.anchoredPosition
+                + ", scale " + root.localScale.x.ToString("F2"));
             return gauge;
         }
 
@@ -270,8 +269,13 @@ namespace PlayableVehicles
                 Size = root.sizeDelta,
             };
             if (GameAccess.WeaponStatusSafety != null) Hide(Own(root, GameAccess.WeaponStatusSafety(copy)));
+            if (GameAccess.WeaponStatusCargo != null) Hide(Own(root, GameAccess.WeaponStatusCargo(copy)));
+            if (GameAccess.WeaponStatusAirdrop != null) Hide(Own(root, GameAccess.WeaponStatusAirdrop(copy)));
             Object.Destroy(copy);
-            return panel.Ammo != null ? panel : null;
+            if (panel.Ammo != null) return panel;
+            root.gameObject.SetActive(false);
+            Object.Destroy(root.gameObject);
+            return null;
         }
 
         private static HUDApp HmdApp(HarmonyLib.AccessTools.FieldRef<HeadMountedDisplay, HUDApp> field)

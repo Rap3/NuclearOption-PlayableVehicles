@@ -10,6 +10,7 @@ namespace PlayableVehicles
         private const float RefreshInterval = 0.5f;
 
         private static readonly List<Vector3> _points = new List<Vector3>();
+        private static Vector3 _snapshotOrigin;
         private static float _nextRefresh;
         private static float _distance = 1000f;
         private static float _nextDistanceRead;
@@ -31,6 +32,7 @@ namespace PlayableVehicles
         public static bool WantsOwnDrive(Vector3 position, bool near)
         {
             Refresh();
+            position = InSnapshotSpace(position, Datum.originPosition, _snapshotOrigin);
             float limit = Distance * (near ? 1f + Hysteresis : 1f - Hysteresis);
             float limitSqr = limit * limit;
             foreach (Vector3 point in _points)
@@ -39,6 +41,9 @@ namespace PlayableVehicles
             }
             return false;
         }
+
+        public static Vector3 InSnapshotSpace(Vector3 position, Vector3 origin, Vector3 snapshotOrigin)
+            => position - (origin - snapshotOrigin);
 
         public static void Reset()
         {
@@ -51,6 +56,7 @@ namespace PlayableVehicles
         {
             if (Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + RefreshInterval;
+            _snapshotOrigin = Datum.originPosition;
             _points.Clear();
 
             foreach (Player player in UnitRegistry.playerLookup.Values)

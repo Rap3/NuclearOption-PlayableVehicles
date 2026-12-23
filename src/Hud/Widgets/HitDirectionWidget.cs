@@ -87,6 +87,8 @@ namespace PlayableVehicles
             Unit vehicle = context.Unit;
             if (vehicle == null) return;
             Vector3 damagedPart = Vector3.zero;
+            Vector3 strongestPart = Vector3.zero;
+            float largestLoss = 0f;
             bool hit = false;
             for (int i = 0; i < _parts.Count; i++)
             {
@@ -97,13 +99,23 @@ namespace PlayableVehicles
                 {
                     hit = true;
                     damagedPart = part.transform.position;
+                    float loss = Mathf.Max(0f, _hitPoints[i]) - Mathf.Max(0f, hp);
+                    if (loss > largestLoss)
+                    {
+                        strongestPart = damagedPart;
+                        largestLoss = loss;
+                    }
                 }
                 _hitPoints[i] = hp;
             }
 
             if (hit)
             {
-                if (VehicleSession.IsActive) VehicleSession.ViewCamera?.AddShake(0.35f, 0.3f);
+                if (vehicle is GroundVehicle)
+                {
+                    if (largestLoss > 0f)
+                        context.View?.PartDamaged(strongestPart - vehicle.transform.position, largestLoss);
+                }
                 else ShipSession.Camera?.AddShake(0.35f, 0.3f);
             }
 

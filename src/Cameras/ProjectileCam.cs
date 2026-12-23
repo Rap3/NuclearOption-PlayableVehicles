@@ -75,7 +75,7 @@ namespace PlayableVehicles
             WeaponInfo info = gun.info;
 
             StartShell(muzzle.position,
-                (gun.velocityInherit != null ? gun.velocityInherit.velocity : Vector3.zero) + muzzle.forward * speed,
+                (gun.velocityInherit != null ? gun.velocityInherit.linearVelocity : Vector3.zero) + muzzle.forward * speed,
                 speed,
                 info != null ? info.gravMult : 1f, info != null ? info.dragCoef : 0f,
                 GameAccess.GunBulletSelfDestruct != null ? GameAccess.GunBulletSelfDestruct(gun) : DefaultLifetime);
@@ -118,7 +118,7 @@ namespace PlayableVehicles
             if (view == null) return;
             _missile = missile;
             _position = missile.transform.position;
-            _velocity = missile.rb != null ? missile.rb.velocity : missile.transform.forward * missile.speed;
+            _velocity = missile.rb != null ? missile.rb.linearVelocity : missile.transform.forward * missile.speed;
             Age = 0f;
             Active = Kind.Missile;
             IsWaiting = false;
@@ -195,7 +195,7 @@ namespace PlayableVehicles
             {
                 if (_missile == null || _missile.disabled) { Stop(); return false; }
                 _position = _missile.transform.position;
-                _velocity = _missile.rb != null ? _missile.rb.velocity : _missile.transform.forward * _missile.speed;
+                _velocity = _missile.rb != null ? _missile.rb.linearVelocity : _missile.transform.forward * _missile.speed;
                 Age += dt;
                 position = _position;
                 velocity = _velocity;

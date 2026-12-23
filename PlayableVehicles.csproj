@@ -4,7 +4,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>PlayableVehicles</AssemblyName>
     <RootNamespace>PlayableVehicles</RootNamespace>
-    <Version>1.2.6</Version>
+    <Version>1.2.7</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
@@ -119,6 +119,7 @@
     <Exec Command="findstr /m /c:&quot;$(PvMarkerHead)$(PvMarkerTail)&quot; &quot;@(IntermediateAssembly->'%(FullPath)')&quot; &gt;nul" IgnoreExitCode="true" StandardOutputImportance="low">
       <Output TaskParameter="ExitCode" PropertyName="PvMarkerExit" />
     </Exec>
+    <Error Condition="'$(PvMarkerExit)' != '1' And '$(PvMarkerExit)' != '0'" Text="Private marker scan failed (findstr exit $(PvMarkerExit))" />
     <Error Condition="'$(PvMarkerExit)' == '0'" Text="Public build contains private debug code (marker found in @(IntermediateAssembly)) - build stopped" />
   </Target>
 

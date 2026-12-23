@@ -9,7 +9,6 @@ namespace PlayableVehicles
     {
         private const float SendInterval = 1f / 15f;
         private const float KeepAliveInterval = 0.4f;
-        private const float AimDeltaSqr = 0.01f;
         private const float StaleTimeout = 1f;
 
         private sealed class SentAim
@@ -52,15 +51,15 @@ namespace PlayableVehicles
 
         private static void Broadcast(Ship ship, ShipWeapons weapons, INetworkPlayer exclude)
         {
-            if (ship == null || ship.disabled || weapons == null || weapons.Selected < 0) return;
+            if (!NetBridge.HasObserver(exclude) || ship == null || ship.disabled || weapons == null || weapons.Selected < 0) return;
             uint id = ship.persistentID.Id;
             int station = Mathf.Clamp(weapons.Selected, 0, 255);
             GlobalPosition aim = weapons.AimPoint.ToGlobalPosition();
             float now = Time.unscaledTime;
             if (_sent.TryGetValue(id, out SentAim prev)
                 && prev.Station == station
-                && (aim - prev.Aim).sqrMagnitude < AimDeltaSqr
-                && now < prev.KeepAliveAt)
+                && now < prev.KeepAliveAt
+                && AimReplication.Unchanged((aim - prev.Aim).sqrMagnitude, (weapons.AimPoint - ship.transform.position).sqrMagnitude))
             {
                 return;
             }

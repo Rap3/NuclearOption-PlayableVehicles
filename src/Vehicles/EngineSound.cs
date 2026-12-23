@@ -63,6 +63,7 @@ namespace PlayableVehicles
 
         private static void Set(AudioSource source, float volume)
         {
+            if (!source.isActiveAndEnabled) return;
             source.volume = volume;
             if (volume > 0.01f && !source.isPlaying)
             {

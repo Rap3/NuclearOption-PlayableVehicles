@@ -31,6 +31,10 @@ namespace PlayableVehicles
         private static readonly Color32 BoundaryColor = new Color32(20, 26, 32, 255);
 
         private readonly byte[] _zoneOf = new byte[Width * Height];
+        private readonly Color32[] _pixels = new Color32[Width * Height];
+        private readonly Color32[] _palette = new Color32[ZoneCount];
+        private bool _painted;
+        private const byte Boundary = ZoneCount;
         private readonly float[] _danger = new float[ZoneCount];
         private Texture2D _texture;
         private string _builtFor;
@@ -47,6 +51,7 @@ namespace PlayableVehicles
             {
                 if (_texture == null)
                 {
+                    _painted = false;
                     _texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false)
                     {
                         wrapMode = TextureWrapMode.Clamp,
@@ -69,6 +74,7 @@ namespace PlayableVehicles
 
         public void Build(Ship ship)
         {
+            _painted = false;
             for (int i = 0; i < _zoneOf.Length; i++) _zoneOf[i] = 255;
             _builtFor = ship != null ? Key(ship) : "";
             if (ship == null || ship.definition == null || ship.definition.unitPrefab == null)
@@ -142,11 +148,11 @@ namespace PlayableVehicles
                     _camera.RenderWithShader(_shader, string.Empty);
                     RenderTexture.active = _target;
                     var tmp = new Texture2D(Width, Height, TextureFormat.RGBA32, false);
-                    tmp.ReadPixels(new Rect(0f, 0f, Width, Height), 0, 0);
-                    tmp.Apply(false, false);
                     try
                     {
+                        tmp.ReadPixels(new Rect(0f, 0f, Width, Height), 0, 0);
                         mapped = MapPixels(tmp.GetPixels32(), bounds);
+                        MarkBoundaries();
                     }
                     finally
                     {
@@ -218,7 +224,7 @@ namespace PlayableVehicles
             if (_camera != null && _target != null && _target.IsCreated()) return true;
             if (_target == null || !_target.IsCreated())
             {
-                if (_target != null) _target.Release();
+                if (_target != null) Object.Destroy(_target);
                 _target = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) { name = "PlayableVehicles_ShipSilhouetteTarget" };
                 _target.Create();
             }
@@ -232,11 +238,27 @@ namespace PlayableVehicles
                 _camera.clearFlags = CameraClearFlags.SolidColor;
                 _camera.backgroundColor = new Color(0f, 0f, 0f, 0f);
                 _camera.cullingMask = 1 << PhysicsLayers.PreviewRender;
-                _camera.targetTexture = _target;
                 _camera.allowHDR = false;
                 _camera.allowMSAA = true;
             }
+            _camera.targetTexture = _target;
             return true;
+        }
+
+        public void Dispose()
+        {
+            if (_texture != null) Object.Destroy(_texture);
+            _texture = null;
+            _builtFor = null;
+            _painted = false;
+        }
+
+        public static void Shutdown()
+        {
+            if (_camera != null) Object.Destroy(_camera.gameObject);
+            if (_target != null) Object.Destroy(_target);
+            _camera = null;
+            _target = null;
         }
 
         public Texture2D Update(Ship ship)
@@ -245,12 +267,37 @@ namespace PlayableVehicles
             if (NeedsRebuild(ship)) Build(ship);
             ComputeDanger(ship);
 
-            var pixels = new Color32[Width * Height];
-            for (int i = 0; i < pixels.Length; i++)
+            Texture2D texture = Texture;
+            if (Paint(ZoneColor(0), ZoneColor(1), ZoneColor(2), ZoneColor(3)))
             {
-                int zone = _zoneOf[i];
-                pixels[i] = zone >= ZoneCount ? new Color32(0, 0, 0, 0) : ZoneColor(zone);
+                texture.SetPixels32(_pixels);
+                texture.Apply(false, false);
             }
+            return texture;
+        }
+
+        internal bool Paint(Color32 stern, Color32 mid, Color32 bow, Color32 top)
+        {
+            if (_painted && Same(_palette[0], stern) && Same(_palette[1], mid)
+                && Same(_palette[2], bow) && Same(_palette[3], top)) return false;
+            _palette[0] = stern;
+            _palette[1] = mid;
+            _palette[2] = bow;
+            _palette[3] = top;
+            for (int i = 0; i < _pixels.Length; i++)
+            {
+                byte zone = _zoneOf[i];
+                _pixels[i] = zone < ZoneCount ? _palette[zone] : zone == Boundary ? BoundaryColor : default;
+            }
+            _painted = true;
+            return true;
+        }
+
+        private static bool Same(Color32 a, Color32 b)
+            => a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+
+        internal void MarkBoundaries()
+        {
             for (int y = 0; y < Height; y++)
             {
                 for (int x = 0; x < Width; x++)
@@ -261,13 +308,10 @@ namespace PlayableVehicles
                     if ((x + 1 < Width && IsOtherZone(_zoneOf[i + 1], zone))
                         || (y + 1 < Height && IsOtherZone(_zoneOf[i + Width], zone)))
                     {
-                        pixels[i] = BoundaryColor;
+                        _zoneOf[i] = Boundary;
                     }
                 }
             }
-            Texture.SetPixels32(pixels);
-            Texture.Apply(false, false);
-            return Texture;
         }
 
         private void ComputeDanger(Ship ship)

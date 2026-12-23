@@ -72,7 +72,7 @@ namespace PlayableVehicles
         public static Vector3 Velocity(Unit unit)
         {
             Rigidbody rb = unit.rb;
-            return rb != null && unit.speed >= 1f ? rb.velocity : Vector3.zero;
+            return rb != null && unit.speed >= 1f ? rb.linearVelocity : Vector3.zero;
         }
 
         private Unit FindCandidate(Unit vehicle, Camera camera)

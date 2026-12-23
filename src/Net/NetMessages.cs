@@ -150,7 +150,7 @@ namespace PlayableVehicles
 
     internal static class PvProtocol
     {
-        public const byte Version = 19;
+        public const byte Version = 21;
         public const byte Legacy = 1;
         public const byte FirstVersioned = 2;
     }
@@ -303,7 +303,7 @@ namespace PlayableVehicles
         public uint RequestId;
         public PurchasePoint.PointKind PointKind;
         public uint PointId;
-        public ushort VehicleIndex;
+        public string JsonKey;
         public bool Deploy;
     }
 
@@ -311,7 +311,7 @@ namespace PlayableVehicles
     {
         public uint RequestId;
         public VehicleShop.Result Result;
-        public ushort VehicleIndex;
+        public string JsonKey;
         public uint VehicleId;
         public float Wait;
     }
@@ -320,7 +320,7 @@ namespace PlayableVehicles
     {
         public uint RequestId;
         public uint AirbaseId;
-        public ushort ShipIndex;
+        public string JsonKey;
         public bool Deploy;
     }
 
@@ -328,14 +328,39 @@ namespace PlayableVehicles
     {
         public uint RequestId;
         public VehicleShop.Result Result;
-        public ushort ShipIndex;
+        public string JsonKey;
         public uint ShipId;
         public float Wait;
+    }
+
+    internal struct PvRosterRequest
+    {
+        public uint RequestId;
+        public PurchasePoint.PointKind Kind;
+        public uint PointId;
+        public bool Naval;
+        public bool Details;
+    }
+
+    internal struct SaleQuote
+    {
+        public uint Id;
+        public VehicleShop.Result Status;
+        public float Refund;
+        public byte Hull, Ammo;
+    }
+
+    internal struct PvRoster
+    {
+        public uint RequestId;
+        public byte Total;
+        public SaleQuote[] Quotes;
     }
 
     internal struct PvSellRequest
     {
         public uint VehicleId;
+        public float ExpectedRefund;
         public PurchasePoint.PointKind PointKind;
         public uint PointId;
     }
@@ -407,11 +432,128 @@ namespace PlayableVehicles
         private static bool _registered;
         private const int MaxAmmoStations = 16;
 
+        private static void RegisterSaleSerializers()
+        {
+            Writer<PvRosterRequest>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.RequestId);
+                w.WriteByte((byte)m.Kind);
+                w.WriteUInt32(m.PointId);
+                w.WriteBoolean(m.Naval);
+                w.WriteBoolean(m.Details);
+            };
+            Reader<PvRosterRequest>.Read = r => new PvRosterRequest
+            {
+                RequestId = r.ReadUInt32(), Kind = (PurchasePoint.PointKind)r.ReadByte(),
+                PointId = r.ReadUInt32(), Naval = r.ReadBoolean(), Details = r.ReadBoolean()
+            };
+            Writer<PvRoster>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.RequestId);
+                w.WriteByte(m.Total);
+                w.WriteByte((byte)m.Quotes.Length);
+                foreach (SaleQuote q in m.Quotes)
+                {
+                    w.WriteUInt32(q.Id);
+                    w.WriteByte((byte)q.Status);
+                    w.WriteSingle(q.Refund);
+                    w.WriteByte(q.Hull);
+                    w.WriteByte(q.Ammo);
+                }
+            };
+            Reader<PvRoster>.Read = r =>
+            {
+                var m = new PvRoster { RequestId = r.ReadUInt32(), Total = r.ReadByte(), Quotes = new SaleQuote[r.ReadByte()] };
+                for (int i = 0; i < m.Quotes.Length; i++)
+                    m.Quotes[i] = new SaleQuote
+                    {
+                        Id = r.ReadUInt32(), Status = (VehicleShop.Result)r.ReadByte(),
+                        Refund = r.ReadSingle(), Hull = r.ReadByte(), Ammo = r.ReadByte()
+                    };
+                return m;
+            };
+
+            Writer<PvSellRequest>.Write = (w, m) =>
+            {
+                w.WriteUInt32(m.VehicleId);
+                w.WriteSingle(m.ExpectedRefund);
+                w.WriteByte((byte)m.PointKind);
+                w.WriteUInt32(m.PointId);
+            };
+            Reader<PvSellRequest>.Read = r => new PvSellRequest
+            {
+                VehicleId = r.ReadUInt32(),
+                ExpectedRefund = r.ReadSingle(),
+                PointKind = (PurchasePoint.PointKind)r.ReadByte(),
+                PointId = r.ReadUInt32(),
+            };
+
+            Writer<PvSellReply>.Write = (w, m) =>
+            {
+                w.WriteByte((byte)m.Result);
+                w.WriteUInt32(m.VehicleId);
+                w.WriteSingle(m.Refund);
+            };
+            Reader<PvSellReply>.Read = r => new PvSellReply
+            {
+                Result = (VehicleShop.Result)r.ReadByte(),
+                VehicleId = r.ReadUInt32(),
+                Refund = r.ReadSingle(),
+            };
+        }
+
         public static void Register()
         {
             if (_registered) return;
+            RegisterSerializers();
+            MessagePacker.RegisterMessage<PvEnterRequest>();
+            MessagePacker.RegisterMessage<PvExitRequest>();
+            MessagePacker.RegisterMessage<PvShipEnterRequest>();
+            MessagePacker.RegisterMessage<PvShipExitRequest>();
+            MessagePacker.RegisterMessage<PvShipInput>();
+            MessagePacker.RegisterMessage<PvSessionReply>();
+            MessagePacker.RegisterMessage<PvShipSessionReply>();
+            MessagePacker.RegisterMessage<PvShipTurretAim>();
+            MessagePacker.RegisterMessage<PvInput>();
+            MessagePacker.RegisterMessage<PvHello>();
+            MessagePacker.RegisterMessage<PvVersion>();
+            MessagePacker.RegisterMessage<PvTurretAim>();
+            MessagePacker.RegisterMessage<PvHit>();
+            MessagePacker.RegisterMessage<PvDriver>();
+            MessagePacker.RegisterMessage<PvPurchaseRequest>();
+            MessagePacker.RegisterMessage<PvPurchaseReply>();
+            MessagePacker.RegisterMessage<PvShipPurchaseRequest>();
+            MessagePacker.RegisterMessage<PvShipPurchaseReply>();
+            MessagePacker.RegisterMessage<PvRosterRequest>();
+            MessagePacker.RegisterMessage<PvRoster>();
+            MessagePacker.RegisterMessage<PvSellRequest>();
+            MessagePacker.RegisterMessage<PvSellReply>();
+            MessagePacker.RegisterMessage<PvServerRules>();
+            MessagePacker.RegisterMessage<PvDeploy>();
+            MessagePacker.RegisterMessage<PvStateRequest>();
+            MessagePacker.RegisterMessage<PvNotice>();
+            MessagePacker.RegisterMessage<PvDamageDirection>();
+            MessagePacker.RegisterMessage<PvLogisticsRequest>();
+            MessagePacker.RegisterMessage<PvLogistics>();
+            MessagePacker.RegisterMessage<PvCargoStow>();
+            MessagePacker.RegisterMessage<PvInputEcho>();
+            MessagePacker.RegisterMessage<PvIncomingHit>();
+            MessagePacker.RegisterMessage<PvAmmoState>();
+            MessagePacker.RegisterMessage<PvDeployFobRequest>();
+            MessagePacker.RegisterMessage<PvPackFobRequest>();
+            MessagePacker.RegisterMessage<PvFobState>();
+            MessagePacker.RegisterMessage<PvShipDamageControlCmd>();
+            MessagePacker.RegisterMessage<PvShipDamageControlState>();
+            MessagePacker.RegisterMessage<PvBuildingEnterRequest>();
+            MessagePacker.RegisterMessage<PvBuildingExitRequest>();
+            MessagePacker.RegisterMessage<PvBuildingSessionReply>();
+            MessagePacker.RegisterMessage<PvBuildingInput>();
+            MessagePacker.RegisterMessage<PvBuildingTurretAim>();
             _registered = true;
+        }
 
+        private static void RegisterSerializers()
+        {
             Writer<PvEnterRequest>.Write = (w, m) => w.WriteUInt32(m.VehicleId);
             Reader<PvEnterRequest>.Read = r => new PvEnterRequest { VehicleId = r.ReadUInt32() };
 
@@ -678,7 +820,7 @@ namespace PlayableVehicles
                 w.WriteUInt32(m.RequestId);
                 w.WriteByte((byte)m.PointKind);
                 w.WriteUInt32(m.PointId);
-                w.WriteUInt16(m.VehicleIndex);
+                w.WriteString(m.JsonKey);
                 w.WriteBoolean(m.Deploy);
             };
             Reader<PvPurchaseRequest>.Read = r => new PvPurchaseRequest
@@ -686,41 +828,17 @@ namespace PlayableVehicles
                 RequestId = r.ReadUInt32(),
                 PointKind = (PurchasePoint.PointKind)r.ReadByte(),
                 PointId = r.ReadUInt32(),
-                VehicleIndex = r.ReadUInt16(),
+                JsonKey = r.ReadString(),
                 Deploy = r.ReadBoolean(),
             };
 
-            Writer<PvSellRequest>.Write = (w, m) =>
-            {
-                w.WriteUInt32(m.VehicleId);
-                w.WriteByte((byte)m.PointKind);
-                w.WriteUInt32(m.PointId);
-            };
-            Reader<PvSellRequest>.Read = r => new PvSellRequest
-            {
-                VehicleId = r.ReadUInt32(),
-                PointKind = (PurchasePoint.PointKind)r.ReadByte(),
-                PointId = r.ReadUInt32(),
-            };
-
-            Writer<PvSellReply>.Write = (w, m) =>
-            {
-                w.WriteByte((byte)m.Result);
-                w.WriteUInt32(m.VehicleId);
-                w.WriteSingle(m.Refund);
-            };
-            Reader<PvSellReply>.Read = r => new PvSellReply
-            {
-                Result = (VehicleShop.Result)r.ReadByte(),
-                VehicleId = r.ReadUInt32(),
-                Refund = r.ReadSingle(),
-            };
+            RegisterSaleSerializers();
 
             Writer<PvPurchaseReply>.Write = (w, m) =>
             {
                 w.WriteUInt32(m.RequestId);
                 w.WriteByte((byte)m.Result);
-                w.WriteUInt16(m.VehicleIndex);
+                w.WriteString(m.JsonKey);
                 w.WriteUInt32(m.VehicleId);
                 w.WriteSingle(m.Wait);
             };
@@ -728,7 +846,7 @@ namespace PlayableVehicles
             {
                 RequestId = r.ReadUInt32(),
                 Result = (VehicleShop.Result)r.ReadByte(),
-                VehicleIndex = r.ReadUInt16(),
+                JsonKey = r.ReadString(),
                 VehicleId = r.ReadUInt32(),
                 Wait = r.ReadSingle(),
             };
@@ -737,14 +855,14 @@ namespace PlayableVehicles
             {
                 w.WriteUInt32(m.RequestId);
                 w.WriteUInt32(m.AirbaseId);
-                w.WriteUInt16(m.ShipIndex);
+                w.WriteString(m.JsonKey);
                 w.WriteBoolean(m.Deploy);
             };
             Reader<PvShipPurchaseRequest>.Read = r => new PvShipPurchaseRequest
             {
                 RequestId = r.ReadUInt32(),
                 AirbaseId = r.ReadUInt32(),
-                ShipIndex = r.ReadUInt16(),
+                JsonKey = r.ReadString(),
                 Deploy = r.ReadBoolean(),
             };
 
@@ -752,7 +870,7 @@ namespace PlayableVehicles
             {
                 w.WriteUInt32(m.RequestId);
                 w.WriteByte((byte)m.Result);
-                w.WriteUInt16(m.ShipIndex);
+                w.WriteString(m.JsonKey);
                 w.WriteUInt32(m.ShipId);
                 w.WriteSingle(m.Wait);
             };
@@ -760,7 +878,7 @@ namespace PlayableVehicles
             {
                 RequestId = r.ReadUInt32(),
                 Result = (VehicleShop.Result)r.ReadByte(),
-                ShipIndex = r.ReadUInt16(),
+                JsonKey = r.ReadString(),
                 ShipId = r.ReadUInt32(),
                 Wait = r.ReadSingle(),
             };
@@ -855,43 +973,6 @@ namespace PlayableVehicles
                 FreeAimZ = r.ReadSingle(),
             };
 
-            MessagePacker.RegisterMessage<PvEnterRequest>();
-            MessagePacker.RegisterMessage<PvExitRequest>();
-            MessagePacker.RegisterMessage<PvShipEnterRequest>();
-            MessagePacker.RegisterMessage<PvShipExitRequest>();
-            MessagePacker.RegisterMessage<PvShipInput>();
-            MessagePacker.RegisterMessage<PvSessionReply>();
-            MessagePacker.RegisterMessage<PvShipSessionReply>();
-            MessagePacker.RegisterMessage<PvShipTurretAim>();
-            MessagePacker.RegisterMessage<PvInput>();
-            MessagePacker.RegisterMessage<PvHello>();
-            MessagePacker.RegisterMessage<PvVersion>();
-            MessagePacker.RegisterMessage<PvTurretAim>();
-            MessagePacker.RegisterMessage<PvHit>();
-            MessagePacker.RegisterMessage<PvDriver>();
-            MessagePacker.RegisterMessage<PvPurchaseRequest>();
-            MessagePacker.RegisterMessage<PvPurchaseReply>();
-            MessagePacker.RegisterMessage<PvShipPurchaseRequest>();
-            MessagePacker.RegisterMessage<PvShipPurchaseReply>();
-            MessagePacker.RegisterMessage<PvSellRequest>();
-            MessagePacker.RegisterMessage<PvSellReply>();
-            MessagePacker.RegisterMessage<PvServerRules>();
-            MessagePacker.RegisterMessage<PvDeploy>();
-            MessagePacker.RegisterMessage<PvStateRequest>();
-            MessagePacker.RegisterMessage<PvNotice>();
-            MessagePacker.RegisterMessage<PvDamageDirection>();
-            MessagePacker.RegisterMessage<PvLogisticsRequest>();
-            MessagePacker.RegisterMessage<PvLogistics>();
-            MessagePacker.RegisterMessage<PvCargoStow>();
-            MessagePacker.RegisterMessage<PvInputEcho>();
-            MessagePacker.RegisterMessage<PvIncomingHit>();
-            MessagePacker.RegisterMessage<PvAmmoState>();
-            MessagePacker.RegisterMessage<PvDeployFobRequest>();
-            MessagePacker.RegisterMessage<PvPackFobRequest>();
-            MessagePacker.RegisterMessage<PvFobState>();
-            MessagePacker.RegisterMessage<PvShipDamageControlCmd>();
-            MessagePacker.RegisterMessage<PvShipDamageControlState>();
-
             Writer<PvDeployFobRequest>.Write = (w, m) => w.WriteUInt32(m.VehicleId);
             Reader<PvDeployFobRequest>.Read = r => new PvDeployFobRequest { VehicleId = r.ReadUInt32() };
 
@@ -908,12 +989,6 @@ namespace PlayableVehicles
                 BuildingId = r.ReadUInt32(),
                 Active = r.ReadBoolean(),
             };
-
-            MessagePacker.RegisterMessage<PvBuildingEnterRequest>();
-            MessagePacker.RegisterMessage<PvBuildingExitRequest>();
-            MessagePacker.RegisterMessage<PvBuildingSessionReply>();
-            MessagePacker.RegisterMessage<PvBuildingInput>();
-            MessagePacker.RegisterMessage<PvBuildingTurretAim>();
 
             Writer<PvBuildingEnterRequest>.Write = (w, m) => w.WriteUInt32(m.BuildingId);
             Reader<PvBuildingEnterRequest>.Read = r => new PvBuildingEnterRequest { BuildingId = r.ReadUInt32() };

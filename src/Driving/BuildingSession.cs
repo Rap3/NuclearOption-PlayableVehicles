@@ -193,6 +193,18 @@ namespace PlayableVehicles
             if (ShipSession.IsActive) ShipSession.Exit("Switching to emplacement");
             if (VehicleSession.IsActive) VehicleSession.Toggle();
 
+            try { return EnterSteps(building, mode); }
+            catch (Exception e)
+            {
+                ModLog.Error("Emplacement enter failed, rolling back: " + e);
+                Cleanup("Could not take control of emplacement", true);
+                return false;
+            }
+        }
+
+        private static bool EnterSteps(Building building, BuildingDriver.DriveMode mode)
+        {
+            Building = building;
             _mode = mode;
             _driver = building.gameObject.AddComponent<BuildingDriver>();
             _driver.Init(building, mode);
@@ -211,7 +223,6 @@ namespace PlayableVehicles
             _wasInCockpit = csm != null && csm.currentState == csm.cockpitState && _previousAircraft != null;
             if (csm != null) csm.SetFollowingUnit(building);
 
-            Building = building;
             IsActive = true;
 
             _camera = new VehicleCamera();
@@ -310,40 +321,38 @@ namespace PlayableVehicles
         private static void Cleanup(string reason, bool restoreScene)
         {
             Building b = Building;
-            ProjectileCam.Stop();
             IsActive = false;
             Building = null;
+            Plugin.Cleanup("Emplacement projectile camera", ProjectileCam.Stop);
 
             if (_driver != null)
             {
                 ActiveDrivers.Remove(_driver);
-                _driver.Weapons.Release();
+                _driver.enabled = false;
+                Plugin.Cleanup("Emplacement weapons", _driver.Weapons.Release);
                 UnityEngine.Object.Destroy(_driver);
                 _driver = null;
             }
-            if (b != null)
-            {
-                ControlRegistry.Remove(b);
-                KillCredit.End(b);
-            }
+            ControlRegistry.Remove(b);
+            Plugin.Cleanup("Emplacement credit", () => KillCredit.End(b));
             if (_autopilot)
             {
-                AircraftAutopilot.Disengage();
+                Plugin.Cleanup("Emplacement autopilot", AircraftAutopilot.Disengage);
                 _autopilot = false;
             }
             if (_camera != null)
             {
-                _camera.Detach();
+                Plugin.Cleanup("Emplacement camera", _camera.Detach);
                 _camera = null;
             }
             if (_hud != null)
             {
-                _hud.Hide();
+                Plugin.Cleanup("Emplacement HUD", _hud.Hide);
                 _hud = null;
             }
             if (restoreScene)
             {
-                HudOverrides.Restore();
+                Plugin.Cleanup("Emplacement HUD restore", HudOverrides.Restore);
                 CameraStateManager csm = SceneSingleton<CameraStateManager>.i;
                 if (csm != null)
                 {

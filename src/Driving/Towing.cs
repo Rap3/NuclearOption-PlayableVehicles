@@ -560,7 +560,7 @@ namespace PlayableVehicles
             Vector3 spin = truckBody.angularVelocity * dt;
             Quaternion turn = spin.sqrMagnitude > 1e-10f ? Quaternion.AngleAxis(spin.magnitude * Mathf.Rad2Deg, spin.normalized) : Quaternion.identity;
             Quaternion rotation = turn * truckBody.rotation;
-            Vector3 position = truckBody.position + truckBody.velocity * dt;
+            Vector3 position = truckBody.position + truckBody.linearVelocity * dt;
             body.MovePosition(position + rotation * _bedPosition);
             body.MoveRotation(rotation);
         }
@@ -570,7 +570,7 @@ namespace PlayableVehicles
             if (!Active || !Towed || Mass <= 0f || rb == null) return;
             Vector3 up = rb.rotation * Vector3.up;
             Vector3 forward = rb.rotation * Vector3.forward;
-            Vector3 velocity = Vector3.ProjectOnPlane(rb.velocity, up);
+            Vector3 velocity = Vector3.ProjectOnPlane(rb.linearVelocity, up);
             float support = Mass * -Physics.gravity.y;
 
             rb.AddForce(-Physics.gravity * Mass);
@@ -657,7 +657,7 @@ namespace PlayableVehicles
                 Destroy(this);
                 return;
             }
-            _still = body.velocity.magnitude < StillSpeed ? _still + Time.fixedDeltaTime : 0f;
+            _still = body.linearVelocity.magnitude < StillSpeed ? _still + Time.fixedDeltaTime : 0f;
             if (_still < StillTime) return;
             if (OnMovingBody(_vehicle))
             {

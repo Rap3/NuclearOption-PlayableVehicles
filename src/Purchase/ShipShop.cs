@@ -11,7 +11,8 @@ namespace PlayableVehicles
             new Dictionary<ShipDefinition, VehicleShop.Arsenal>();
 
         private static bool? _hasFixedBasesOnMap;
-        private static readonly Dictionary<Airbase, bool> _largeCoastalCache = new Dictionary<Airbase, bool>();
+        private static MapSettings _map;
+        private static readonly Dictionary<Airbase, bool> _coastalCache = new Dictionary<Airbase, bool>();
 
         private const int MinLargeHangars = 3;
         private const float MinLargeRunwayLength = 500f;
@@ -19,7 +20,8 @@ namespace PlayableVehicles
         public static void Reset()
         {
             _hasFixedBasesOnMap = null;
-            _largeCoastalCache.Clear();
+            _map = null;
+            _coastalCache.Clear();
         }
 
         private static readonly string[] AllowedNavalBases =
@@ -72,8 +74,22 @@ namespace PlayableVehicles
             if (airbase == null || airbase.disabled || airbase.AttachedAirbase) return false;
             if (hq != null && airbase.CurrentHQ != hq) return false;
 
-            if (HasFixedBasesOnMap()) return MatchesAllowedName(airbase);
-            return IsLargeCoastalBase(airbase);
+            MapSettings map = NavalSpots.CurrentMap;
+            if (map == null || FactionRegistry.airbaseLookup == null || FactionRegistry.airbaseLookup.Count == 0) return false;
+            if (map != _map)
+            {
+                Reset();
+                _map = map;
+            }
+            if (_coastalCache.TryGetValue(airbase, out bool cached)) return cached;
+            bool eligible = HasFixedBasesOnMap() ? MatchesAllowedName(airbase) : HasLargeAirfield(airbase);
+            if (!eligible) return false;
+
+            ShipDefinition smallest = SmallestShip();
+            if (smallest == null || map.MapSize.x <= 0f || map.MapSize.y <= 0f) return false;
+            bool coastal = NavalSpots.HasDeepWater(map, airbase, smallest);
+            _coastalCache[airbase] = coastal;
+            return coastal;
         }
 
         private static bool MatchesAllowedName(Airbase airbase)
@@ -98,7 +114,6 @@ namespace PlayableVehicles
         private static bool HasFixedBasesOnMap()
         {
             if (_hasFixedBasesOnMap.HasValue) return _hasFixedBasesOnMap.Value;
-            if (FactionRegistry.airbaseLookup == null || FactionRegistry.airbaseLookup.Count == 0) return true;
 
             foreach (Airbase ab in FactionRegistry.airbaseLookup.Values)
             {
@@ -110,15 +125,6 @@ namespace PlayableVehicles
             }
             _hasFixedBasesOnMap = false;
             return false;
-        }
-
-        private static bool IsLargeCoastalBase(Airbase airbase)
-        {
-            if (_largeCoastalCache.TryGetValue(airbase, out bool cached)) return cached;
-
-            bool large = HasLargeAirfield(airbase) && HasDeepWaterNearby(airbase);
-            _largeCoastalCache[airbase] = large;
-            return large;
         }
 
         private static bool HasLargeAirfield(Airbase airbase)
@@ -133,7 +139,7 @@ namespace PlayableVehicles
             return false;
         }
 
-        private static bool HasDeepWaterNearby(Airbase airbase)
+        private static ShipDefinition SmallestShip()
         {
             ShipDefinition smallest = null;
             List<ShipDefinition> catalog = Catalog;
@@ -142,7 +148,7 @@ namespace PlayableVehicles
                 if (!TryGet(i, out ShipDefinition candidate)) continue;
                 if (smallest == null || candidate.length < smallest.length) smallest = candidate;
             }
-            return smallest != null && NavalSpots.TryFind(airbase, smallest, out _, out _);
+            return smallest;
         }
 
         public static VehicleShop.Result Check(Player player, PurchasePoint point, ShipDefinition definition)
@@ -261,6 +267,7 @@ namespace PlayableVehicles
             {
                 case VehicleShop.Result.Purchased: return (definition != null ? definition.unitName : "Ship") + " launched";
                 case VehicleShop.Result.NoFaction: return "Join a faction to purchase ships";
+                case VehicleShop.Result.CatalogMismatch: return "Host could not resolve this ship's catalog key";
                 case VehicleShop.Result.DepotUnavailable: return "Ships cannot be purchased at this base";
                 case VehicleShop.Result.NoSpace: return "No clear deep water near this base";
                 case VehicleShop.Result.Cooldown: return "Ship purchase is not available yet";

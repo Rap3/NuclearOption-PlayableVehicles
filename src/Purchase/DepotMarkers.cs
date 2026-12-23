@@ -188,7 +188,7 @@ namespace PlayableVehicles
             public void OnPointerClick(PointerEventData eventData)
             {
                 if (eventData.button != PointerEventData.InputButton.Left || Icon == null) return;
-                if (Icon.unit is VehicleDepot depot) SpawnScreen.SelectDepot(depot);
+                if (PurchasePoint.DepotFor(Icon.unit) is VehicleDepot depot) SpawnScreen.SelectDepot(depot);
                 else if (Icon.unit is Ship ship) SpawnScreen.SelectLandingShip(ship);
                 else if (Icon.unit is Building building) SpawnScreen.SelectFob(building);
             }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PlayableVehicles
@@ -21,30 +22,55 @@ namespace PlayableVehicles
                 prefab.SetActive(wasActive);
             }
 
-            clone.name = "PlayableVehicles_Preview_" + definition.unitName;
-            Strip(clone);
-            clone.SetActive(true);
-            return clone;
+            try
+            {
+                clone.name = "PlayableVehicles_Preview_" + definition.unitName;
+                if (HltTbmPose.Matches(prefab.name)) HltTbmPose.StowCopy(clone);
+                Strip(clone);
+                clone.SetActive(true);
+                return clone;
+            }
+            catch (System.Exception e)
+            {
+                if (clone != null) Object.DestroyImmediate(clone);
+                ModLog.Warning("Vehicle preview for " + definition.unitName + " failed: " + e.Message);
+                return null;
+            }
         }
 
         private static void Strip(GameObject root)
         {
-            for (int pass = 0; pass < 5; pass++)
+            var components = new List<Component>();
+            var types = new List<System.Type>();
+            foreach (Transform node in root.GetComponentsInChildren<Transform>(true))
             {
-                bool removed = false;
-                foreach (Component component in root.GetComponentsInChildren<Component>(true))
+                if (node == null) continue;
+                node.GetComponents(components);
+                types.Clear();
+                foreach (Component component in components)
+                    types.Add(component == null || Keep(component) ? null : component.GetType());
+
+                int remaining;
+                do
                 {
-                    if (component == null || Keep(component)) continue;
-                    try
+                    remaining = 0;
+                    bool progress = false;
+                    for (int i = types.Count - 1; i >= 0; i--)
                     {
-                        Object.DestroyImmediate(component);
-                        removed = true;
+                        if (types[i] == null) continue;
+                        if (components[i] != null && !PreviewDependencies.Blocked(types, i))
+                            Object.DestroyImmediate(components[i]);
+                        if (components[i] != null)
+                        {
+                            remaining++;
+                            continue;
+                        }
+                        types[i] = null;
+                        progress = true;
                     }
-                    catch
-                    {
-                    }
-                }
-                if (!removed) break;
+                    if (remaining > 0 && !progress)
+                        throw new System.InvalidOperationException("Cannot strip " + node.name + ": " + types.Find(t => t != null));
+                } while (remaining > 0);
             }
         }
 

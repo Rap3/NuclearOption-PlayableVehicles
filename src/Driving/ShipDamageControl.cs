@@ -188,7 +188,7 @@ namespace PlayableVehicles
         public static void RefillFromNavalContainer(Rearmer rearmer, Ship ship)
         {
             if (!NetBridge.IsServer || ship == null || ship.disabled || rearmer == null) return;
-            Unit source = rearmer.Unit;
+            Unit source = rearmer.attachedUnit;
             if (source == null || source.definition == null || source.definition.jsonKey != NavalSupplyContainerKey) return;
 
             if (IsManaged(ship))

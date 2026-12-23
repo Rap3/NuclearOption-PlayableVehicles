@@ -10,6 +10,11 @@ namespace PlayableVehicles
 
         public static bool CanDeploy(GroundVehicle vehicle)
         {
+            return vehicle != null && (vehicle.TryGetComponent<HltTbmPose>(out _) || HasChassisParts(vehicle));
+        }
+
+        public static bool HasChassisParts(GroundVehicle vehicle)
+        {
             if (vehicle == null || GameAccess.GroundVehicleDeployableParts == null) return false;
             Array parts = GameAccess.GroundVehicleDeployableParts(vehicle);
             return parts != null && parts.Length > 0;

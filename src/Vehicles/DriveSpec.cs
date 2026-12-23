@@ -18,7 +18,12 @@ namespace PlayableVehicles
         public static DriveSpec For(Unit unit)
         {
             if (unit == null || unit.definition == null || unit.definition.unitPrefab == null) return null;
-            string name = unit.definition.unitPrefab.name;
+            GameObject prefab = unit.definition.unitPrefab;
+            return Manual(prefab.name) ?? prefab.GetComponent<PvVehicle>()?.AutomaticDrive;
+        }
+
+        internal static DriveSpec Manual(string name)
+        {
             if (TankSpec.ByPrefab.TryGetValue(name, out TankSpec tank)) return tank;
             if (WheeledSpec.ByPrefab.TryGetValue(name, out WheeledSpec wheeled)) return wheeled;
             return null;
@@ -30,11 +35,6 @@ namespace PlayableVehicles
             if (spec is TankSpec) return new TrackedDrive();
             if (spec is WheeledSpec) return new WheeledDrive();
             return null;
-        }
-
-        public static bool Has(string prefabName)
-        {
-            return TankSpec.ByPrefab.ContainsKey(prefabName) || WheeledSpec.ByPrefab.ContainsKey(prefabName);
         }
 
         public float MassOf(Unit unit)
@@ -69,7 +69,7 @@ namespace PlayableVehicles
         private static readonly int Mask = ~PhysicsLayers.ExclusionZonesMask;
         private const float Lift = 1f;
 
-        public static bool Cast(Transform vehicle, Rigidbody body, Vector3 top, float radius, float travel, RaycastHit[] buffer, out RaycastHit ground, out float distance, Rigidbody ignore = null)
+        public static bool Cast(Transform vehicle, Rigidbody body, Vector3 top, float radius, float travel, RaycastHit[] buffer, out RaycastHit ground, out float distance, Rigidbody ignore = null, float minUp = -1f)
         {
             ground = default;
             distance = 0f;
@@ -80,6 +80,7 @@ namespace PlayableVehicles
             {
                 RaycastHit hit = buffer[h];
                 if (hit.collider == null || hit.distance <= 0f || hit.distance >= nearest) continue;
+                if (minUp > -1f && Vector3.Dot(hit.normal, up) < minUp) continue;
                 if (hit.collider.attachedRigidbody == body || hit.collider.transform.IsChildOf(vehicle)) continue;
                 if (ignore != null && (hit.collider.attachedRigidbody == ignore || hit.collider.transform.IsChildOf(ignore.transform))) continue;
                 nearest = hit.distance;
@@ -88,20 +89,6 @@ namespace PlayableVehicles
             if (nearest == float.MaxValue) return false;
             distance = nearest - Lift;
             return true;
-        }
-
-        private const float BumpZone = 0.08f;
-        private const float BumpGain = 4f;
-        private const float MaxRate = 6f;
-
-        public static float SpringLoad(float compression, float travel, float preload, float rate, float spring, float bump, float rebound, float maxLoad)
-        {
-            float load = spring * (Mathf.Min(compression, travel) - preload);
-            float x = compression - (travel - BumpZone);
-            if (x > 0f) load += spring * BumpGain * x * x / BumpZone;
-            rate = Mathf.Clamp(rate, -MaxRate, MaxRate);
-            load += rate > 0f ? bump * rate : rebound * rate;
-            return Mathf.Clamp(load, 0f, maxLoad);
         }
 
         public static float RestDampingRate(float dt) => (1f - Mathf.Exp(-10f * dt)) / dt;

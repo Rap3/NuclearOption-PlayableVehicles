@@ -19,7 +19,46 @@ namespace PlayableVehicles
         private static readonly Dictionary<INetworkPlayer, float> _disconnectAt = new Dictionary<INetworkPlayer, float>();
         private static readonly Dictionary<INetworkPlayer, float> _waitingSince = new Dictionary<INetworkPlayer, float>();
         private static readonly List<INetworkPlayer> _due = new List<INetworkPlayer>();
-        private static bool _serverHandlersRegistered, _clientHandlersRegistered;
+        private static readonly HandlerSet ServerHandlers = new HandlerSet();
+        private static readonly HandlerSet ClientHandlers = new HandlerSet();
+
+        private sealed class HandlerSet
+        {
+            private MessageHandler _target;
+            private readonly List<System.Action> _remove = new List<System.Action>();
+
+            public bool Installed => _target != null;
+
+            public void Install(MessageHandler target, System.Action<HandlerSet> register)
+            {
+                if (target == null || _target == target) return;
+                Clear();
+                _target = target;
+                try { register(this); }
+                catch
+                {
+                    Clear();
+                    throw;
+                }
+            }
+
+            public void RegisterHandler<T>(MessageDelegateWithPlayer<T> callback, bool allowUnauthenticated)
+            {
+                _target.RegisterHandler<T>(callback, allowUnauthenticated);
+                _remove.Add(_target.UnregisterHandler<T>);
+            }
+
+            public void Clear()
+            {
+                foreach (var remove in _remove)
+                {
+                    try { remove(); }
+                    catch (System.Exception e) { ModLog.Error("Mirage handler cleanup failed: " + e); }
+                }
+                _remove.Clear();
+                _target = null;
+            }
+        }
 
         private static NetworkManagerNuclearOption Manager => NetworkManagerNuclearOption.i;
 
@@ -42,6 +81,8 @@ namespace PlayableVehicles
         }
 
         public static bool HasModClients => _modClients.Count > 0;
+        public static bool HasObserver(INetworkPlayer driver)
+            => _modClients.Count > 1 || (_modClients.Count == 1 && (driver == null || !_modClients.Contains(driver)));
         private static bool _serverRulesChanged;
 
         public static void MarkServerRulesChanged(System.Object sender, System.EventArgs args)
@@ -54,6 +95,8 @@ namespace PlayableVehicles
             NetworkManagerNuclearOption manager = Manager;
             if (manager != null && manager == _hooked)
             {
+                if (manager.Server.Active && !ServerHandlers.Installed) RegisterServerHandlers();
+                if (manager.Client.Active && !ClientHandlers.Installed) RegisterClientHandlers();
                 TickRequireMod();
                 if (_serverRulesChanged)
                 {
@@ -62,20 +105,57 @@ namespace PlayableVehicles
                 }
                 return;
             }
-            if (manager == null) return;
-            _hooked = manager;
-
+            if (!ReferenceEquals(_hooked, null)) Shutdown();
+            if (manager == null || manager.Server == null || manager.Client == null) return;
             NetSerializers.Register();
+            _hooked = manager;
+            try { Subscribe(manager); }
+            catch
+            {
+                Shutdown();
+                throw;
+            }
+        }
+
+        private static void Subscribe(NetworkManagerNuclearOption manager)
+        {
             manager.Server.Started.AddListener(RegisterServerHandlers);
             manager.Server.Stopped.AddListener(OnServerStopped);
             manager.Server.Disconnected.AddListener(OnServerDisconnected);
             manager.Server.Authenticated.AddListener(OnServerAuthenticated);
             manager.Client.Started.AddListener(RegisterClientHandlers);
-            manager.Client.Authenticated.AddListener(_ => ClientLink.SendHello());
-            manager.Client.Disconnected.AddListener(_ => OnClientDisconnected());
+            manager.Client.Authenticated.AddListener(OnAuthenticated);
+            manager.Client.Disconnected.AddListener(OnClientStopped);
 
             if (manager.Server.Active) RegisterServerHandlers();
             if (manager.Client.Active) RegisterClientHandlers();
+        }
+
+        private static void OnAuthenticated(INetworkPlayer _) => ClientLink.SendHello();
+        private static void OnClientStopped(ClientStoppedReason _) => OnClientDisconnected();
+
+        public static void Shutdown()
+        {
+            var manager = _hooked;
+            _hooked = null;
+            if (ReferenceEquals(manager, null)) return;
+            ServerHandlers.Clear();
+            ClientHandlers.Clear();
+            if (manager != null && manager.Server != null)
+            {
+                manager.Server.Started.RemoveListener(RegisterServerHandlers);
+                manager.Server.Stopped.RemoveListener(OnServerStopped);
+                manager.Server.Disconnected.RemoveListener(OnServerDisconnected);
+                manager.Server.Authenticated.RemoveListener(OnServerAuthenticated);
+            }
+            if (manager != null && manager.Client != null)
+            {
+                manager.Client.Started.RemoveListener(RegisterClientHandlers);
+                manager.Client.Authenticated.RemoveListener(OnAuthenticated);
+                manager.Client.Disconnected.RemoveListener(OnClientStopped);
+            }
+            try { OnServerStopped(); }
+            finally { OnClientDisconnected(); }
         }
 
         public static void SendToServer<T>(T message, Channel channel)
@@ -246,9 +326,11 @@ namespace PlayableVehicles
 
         private static void RegisterServerHandlers()
         {
-            if (_serverHandlersRegistered) return;
-            _serverHandlersRegistered = true;
-            MessageHandler handler = _hooked.Server.MessageHandler;
+            ServerHandlers.Install(_hooked.Server.MessageHandler, BindServer);
+        }
+
+        private static void BindServer(HandlerSet handler)
+        {
             handler.RegisterHandler<PvEnterRequest>(FromModClient<PvEnterRequest>(RemoteDrivers.OnEnter), false);
             handler.RegisterHandler<PvExitRequest>(FromModClient<PvExitRequest>(RemoteDrivers.OnExit), false);
             handler.RegisterHandler<PvInput>(FromModClient<PvInput>(RemoteDrivers.OnInput), false);
@@ -257,6 +339,7 @@ namespace PlayableVehicles
             handler.RegisterHandler<PvHello>(OnHello, false);
             handler.RegisterHandler<PvPurchaseRequest>(FromModClient<PvPurchaseRequest>(PurchaseServer.OnRequest), false);
             handler.RegisterHandler<PvShipPurchaseRequest>(FromModClient<PvShipPurchaseRequest>(PurchaseServer.OnShipRequest), false);
+            handler.RegisterHandler<PvRosterRequest>(FromModClient<PvRosterRequest>(PurchaseServer.OnRosterRequest), false);
             handler.RegisterHandler<PvSellRequest>(FromModClient<PvSellRequest>(PurchaseServer.OnSellRequest), false);
             handler.RegisterHandler<PvStateRequest>(FromModClient<PvStateRequest>(OnStateRequest), false);
             handler.RegisterHandler<PvShipEnterRequest>(FromModClient<PvShipEnterRequest>(ShipRemoteDriver.OnEnter), false);
@@ -273,9 +356,11 @@ namespace PlayableVehicles
 
         private static void RegisterClientHandlers()
         {
-            if (_clientHandlersRegistered) return;
-            _clientHandlersRegistered = true;
-            MessageHandler handler = _hooked.Client.MessageHandler;
+            ClientHandlers.Install(_hooked.Client.MessageHandler, BindClient);
+        }
+
+        private static void BindClient(HandlerSet handler)
+        {
             handler.RegisterHandler<PvVersion>(ClientLink.OnVersion, false);
             handler.RegisterHandler<PvSessionReply>(FromCompatibleHost<PvSessionReply>(ClientLink.OnReply), false);
             handler.RegisterHandler<PvShipSessionReply>(FromCompatibleHost<PvShipSessionReply>(ShipClientLink.OnReply), false);
@@ -285,6 +370,7 @@ namespace PlayableVehicles
             handler.RegisterHandler<PvDriver>(FromCompatibleHost<PvDriver>(KillCredit.OnDriverMessage), false);
             handler.RegisterHandler<PvPurchaseReply>(FromCompatibleHost<PvPurchaseReply>(PurchaseClient.OnReply), false);
             handler.RegisterHandler<PvShipPurchaseReply>(FromCompatibleHost<PvShipPurchaseReply>(PurchaseClient.OnShipReply), false);
+            handler.RegisterHandler<PvRoster>(FromCompatibleHost<PvRoster>(SaleRoster.OnReply), false);
             handler.RegisterHandler<PvSellReply>(FromCompatibleHost<PvSellReply>(PurchaseClient.OnSellReply), false);
             handler.RegisterHandler<PvNotice>(FromCompatibleHost<PvNotice>(ClientLink.OnNotice), false);
             handler.RegisterHandler<PvDamageDirection>(FromCompatibleHost<PvDamageDirection>(HitFeedback.OnDamageDirection), false);
@@ -323,6 +409,7 @@ namespace PlayableVehicles
 
         private static void OnServerStopped()
         {
+            ServerHandlers.Clear();
             RemoteDrivers.EndAll();
             ShipRemoteDriver.EndAll();
             BuildingRemoteDriver.EndAll();
@@ -336,7 +423,7 @@ namespace PlayableVehicles
             _kickReason.Clear();
             _disconnectAt.Clear();
             _waitingSince.Clear();
-            _serverHandlersRegistered = false;
+            _due.Clear();
         }
 
         private static void OnServerDisconnected(INetworkPlayer connection)
@@ -350,6 +437,7 @@ namespace PlayableVehicles
 
         private static void OnClientDisconnected()
         {
+            ClientHandlers.Clear();
             ClientLink.OnDisconnected();
             ShipClientLink.OnDisconnected();
             BuildingClientLink.OnDisconnected();
@@ -362,7 +450,6 @@ namespace PlayableVehicles
             VehicleAccess.ClientReset();
             FobSystem.Reset();
             KillCredit.RestoreAll();
-            _clientHandlersRegistered = false;
         }
     }
 }

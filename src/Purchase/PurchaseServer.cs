@@ -23,6 +23,8 @@ namespace PlayableVehicles
         private static readonly Dictionary<(ulong, PurchasePoint.PointKind, uint), float> _nextShipPurchaseTime =
             new Dictionary<(ulong, PurchasePoint.PointKind, uint), float>();
         private static readonly Dictionary<VehicleDepot, GateLock> _gates = new Dictionary<VehicleDepot, GateLock>();
+        private static readonly Dictionary<Unit, float> _paid = new Dictionary<Unit, float>();
+        private static readonly Dictionary<(ulong, bool), float> _nextRoster = new Dictionary<(ulong, bool), float>();
         private static readonly Dictionary<GroundVehicle, Player> _buyers = new Dictionary<GroundVehicle, Player>();
         private static readonly Dictionary<GroundVehicle, ulong> _buyerKeys = new Dictionary<GroundVehicle, ulong>();
         private static readonly List<GroundVehicle> _deadBuyers = new List<GroundVehicle>();
@@ -68,14 +70,15 @@ namespace PlayableVehicles
         {
             Player player = connection.Identity != null ? connection.Identity.GetComponent<Player>() : null;
             PurchasePoint point = PurchasePoint.Resolve(message.PointKind, message.PointId);
-            VehicleShop.TryGet(message.VehicleIndex, out VehicleDefinition definition);
+            VehicleDefinition definition = CapabilityCatalog.Resolve<VehicleDefinition>(message.JsonKey);
 
             VehicleShop.Result result = TryPurchase(player, point, definition, message.Deploy, out GroundVehicle vehicle, out float wait);
+            if (definition == null) result = VehicleShop.Result.CatalogMismatch;
             connection.Send(new PvPurchaseReply
             {
                 RequestId = message.RequestId,
                 Result = result,
-                VehicleIndex = message.VehicleIndex,
+                JsonKey = message.JsonKey,
                 VehicleId = vehicle != null ? vehicle.persistentID.Id : 0u,
                 Wait = wait,
             }, Channel.Reliable);
@@ -85,14 +88,15 @@ namespace PlayableVehicles
         {
             Player player = connection.Identity != null ? connection.Identity.GetComponent<Player>() : null;
             PurchasePoint point = PurchasePoint.Resolve(PurchasePoint.PointKind.Airbase, message.AirbaseId);
-            ShipShop.TryGet(message.ShipIndex, out ShipDefinition definition);
+            ShipDefinition definition = CapabilityCatalog.Resolve<ShipDefinition>(message.JsonKey);
 
             VehicleShop.Result result = TryPurchaseShip(player, point, definition, out Ship ship, out float wait);
+            if (definition == null) result = VehicleShop.Result.CatalogMismatch;
             connection.Send(new PvShipPurchaseReply
             {
                 RequestId = message.RequestId,
                 Result = result,
-                ShipIndex = message.ShipIndex,
+                JsonKey = message.JsonKey,
                 ShipId = ship != null ? ship.persistentID.Id : 0u,
                 Wait = wait,
             }, Channel.Reliable);
@@ -117,6 +121,7 @@ namespace PlayableVehicles
                 return VehicleShop.Result.Cooldown;
             }
 
+            Physics.SyncTransforms();
             if (!NavalSpots.TryFind(point.Airbase, definition, out Vector3 position, out Quaternion rotation))
             {
                 return VehicleShop.Result.NoSpace;
@@ -134,6 +139,7 @@ namespace PlayableVehicles
             PruneShipBuyers();
             _shipBuyers[ship] = player;
             _shipBuyerKeys[ship] = PlayerKey(player);
+            _paid[ship] = price;
 
             GameAccess.PlayerConvoyDonationMessage(player, definition.unitName);
             ModLog.Info("Ship purchase: " + player + " bought " + definition.unitName + " for " + UnitConverter.ValueReading(price) + " at " + point);
@@ -196,41 +202,124 @@ namespace PlayableVehicles
             PruneBuyers();
             _buyers[vehicle] = player;
             _buyerKeys[vehicle] = PlayerKey(player);
+            _paid[vehicle] = price;
 
             GameAccess.PlayerConvoyDonationMessage(player, definition.unitName);
             ModLog.Info("Vehicle purchase: " + player + " bought " + definition.unitName + " for " + UnitConverter.ValueReading(price) + " at " + point);
             return VehicleShop.Result.Purchased;
         }
 
+        public static void OnRosterRequest(INetworkPlayer connection, PvRosterRequest request)
+        {
+            Player player = connection.Identity != null ? connection.Identity.GetComponent<Player>() : null;
+            if (player == null || player.HQ == null || !NetBridge.IsServer) return;
+            var key = (PlayerKey(player), request.Details);
+            float now = Time.unscaledTime;
+            if (_nextRoster.TryGetValue(key, out float next) && now < next) return;
+            _nextRoster[key] = now + 0.2f;
+            connection.Send(Roster(player, request), Channel.Reliable);
+        }
+
+        public static PvRoster Roster(Player player, PvRosterRequest request)
+        {
+            var result = new PvRoster { RequestId = request.RequestId, Total = (byte)CountPlayerUnits(player),
+                Quotes = System.Array.Empty<SaleQuote>() };
+            if (!request.Details || result.Total == 0) return result;
+            PurchasePoint point = PurchasePoint.Resolve(request.Kind, request.PointId);
+            if (!VehicleShop.IsOwn(point, player.HQ)) return result;
+            var quotes = new List<SaleQuote>();
+            ulong key = PlayerKey(player);
+            void Add(Unit unit)
+            {
+                if (unit == null || unit.disabled || unit.NetworkHQ != player.HQ || unit.definition == null) return;
+                if (_paid.TryGetValue(unit, out float price))
+                    quotes.Add(VehicleShop.Quote(unit, price, SaleStatus(player, point, unit)));
+            }
+            if (request.Naval)
+            {
+                foreach (var pair in _shipBuyerKeys)
+                    if (pair.Value == key) Add(pair.Key);
+            }
+            else
+            {
+                foreach (var pair in _buyerKeys)
+                    if (pair.Value == key) Add(pair.Key);
+            }
+            result.Quotes = quotes.ToArray();
+            return result;
+        }
+
         public static void OnSellRequest(INetworkPlayer connection, PvSellRequest message)
         {
             Player player = connection.Identity != null ? connection.Identity.GetComponent<Player>() : null;
             PurchasePoint point = PurchasePoint.Resolve(message.PointKind, message.PointId);
-            GroundVehicle vehicle = UnitRegistry.TryGetUnit(new PersistentID?(new PersistentID { Id = message.VehicleId }), out Unit unit) ? unit as GroundVehicle : null;
-            VehicleShop.Result result = TrySell(player, point, vehicle, out float refund);
+            UnitRegistry.TryGetUnit(new PersistentID { Id = message.VehicleId }, out Unit unit);
+            VehicleShop.Result result = TrySell(player, point, unit, message.ExpectedRefund, out float refund);
             connection.Send(new PvSellReply { Result = result, VehicleId = message.VehicleId, Refund = refund }, Channel.Reliable);
         }
 
-        public static VehicleShop.Result TrySell(Player player, PurchasePoint point, GroundVehicle vehicle, out float refund)
+        private static VehicleShop.Result SaleStatus(Player player, PurchasePoint point, Unit unit)
         {
-            refund = 0f;
             if (!NetBridge.IsServer || !VehicleShop.Enabled || !ModConfig.Enabled.Value) return VehicleShop.Result.Unavailable;
             if (player == null || player.HQ == null) return VehicleShop.Result.NoFaction;
             if (!VehicleShop.IsOwn(point, player.HQ)) return VehicleShop.Result.DepotUnavailable;
-            if (vehicle == null || vehicle.disabled || vehicle.definition == null) return VehicleShop.Result.Unavailable;
-            if (!IsBuyer(vehicle, player) || vehicle.NetworkHQ != player.HQ) return VehicleShop.Result.NotYours;
-            if (ControlRegistry.IsControlled(vehicle) || vehicle.IsSlung()) return VehicleShop.Result.Occupied;
-            if (!point.InSellRange(vehicle.transform.position)) return VehicleShop.Result.TooFar;
-            if (vehicle.rb != null && !vehicle.rb.isKinematic && vehicle.rb.velocity.sqrMagnitude > 1f) return VehicleShop.Result.Moving;
+            if (unit == null || unit.disabled || unit.definition == null) return VehicleShop.Result.Unavailable;
+            bool naval = unit is Ship;
+            if (unit.NetworkHQ != player.HQ || !(unit is Ship ship ? IsShipBuyer(ship, player)
+                : unit is GroundVehicle ground && IsBuyer(ground, player))) return VehicleShop.Result.NotYours;
+            if (naval && !ShipShop.IsNavalBase(point.Airbase, player.HQ)) return VehicleShop.Result.DepotUnavailable;
+            if (ControlRegistry.IsControlled(unit) || KillCredit.TryGetActiveDriver(unit, out _)) return VehicleShop.Result.Occupied;
+            if (unit is GroundVehicle vehicle && vehicle.IsSlung()) return VehicleShop.Result.Slung;
+            if (!point.InSellRange(unit.transform.position, naval)) return VehicleShop.Result.TooFar;
+            if (unit.rb != null && !unit.rb.isKinematic)
+            {
+                Vector3 v = unit.rb.linearVelocity;
+                if (SaleMath.Moving(v.x, v.y, v.z, naval)) return VehicleShop.Result.Moving;
+            }
+            if (naval && DeckOccupied((Ship)unit)) return VehicleShop.Result.DeckBusy;
+            return VehicleShop.Result.ReadyToSell;
+        }
 
-            refund = VehicleShop.Refund(vehicle);
+        private static bool DeckOccupied(Ship ship)
+        {
+            if (ship.GetAirbase() == null) return false;
+            foreach (Aircraft aircraft in UnitRegistry.allAircraft)
+            {
+                if (aircraft == null || aircraft.disabled) continue;
+                Vector3 p = ship.transform.InverseTransformPoint(aircraft.transform.position);
+                if (Mathf.Abs(p.z) <= ship.definition.length * 0.5f + 10f &&
+                    Mathf.Abs(p.x) <= ship.definition.width * 0.5f + 10f &&
+                    Mathf.Abs(p.y) <= ship.definition.height + 10f) return true;
+            }
+            return false;
+        }
+
+        public static VehicleShop.Result TrySell(Player player, PurchasePoint point, Unit unit, float expected, out float refund)
+        {
+            refund = 0f;
+            VehicleShop.Result status = SaleStatus(player, point, unit);
+            if (status != VehicleShop.Result.ReadyToSell) return status;
+            if (!_paid.TryGetValue(unit, out float paid)) return VehicleShop.Result.Unavailable;
+            float amount = VehicleShop.Quote(unit, paid, status).Refund;
+            if (expected != amount) return VehicleShop.Result.QuoteChanged;
+
+            _paid.Remove(unit);
+            if (unit is Ship ship)
+            {
+                _shipBuyers.Remove(ship);
+                _shipBuyerKeys.Remove(ship);
+            }
+            else if (unit is GroundVehicle vehicle)
+            {
+                _buyers.Remove(vehicle);
+                _buyerKeys.Remove(vehicle);
+            }
+            refund = amount;
+            unit.NetworkunitState = Unit.UnitState.Returned;
+            unit.Networkdisabled = true;
+            UnityEngine.Object.Destroy(unit.gameObject, unit is Ship ? 0.25f : 3f);
             player.AddAllocation(refund);
-            _buyers.Remove(vehicle);
-            _buyerKeys.Remove(vehicle);
-            vehicle.NetworkunitState = Unit.UnitState.Returned;
-            vehicle.Networkdisabled = true;
-            UnityEngine.Object.Destroy(vehicle.gameObject, 3f);
-            ModLog.Info("Vehicle sale: " + player + " sold " + vehicle.definition.unitName + " for " + UnitConverter.ValueReading(refund) + " at " + point);
+            ModLog.Info("Vehicle sale: " + player + " sold " + unit.definition.unitName + " for " + UnitConverter.ValueReading(refund) + " at " + point);
             return VehicleShop.Result.Sold;
         }
 
@@ -269,7 +358,7 @@ namespace PlayableVehicles
 
             GameAccess.VehicleDepotLastSpawnedTime(depot) = Time.timeSinceLevelLoad;
             GroundVehicle vehicle = spawner.SpawnVehicle(definition.unitPrefab, spawn.GlobalPosition() + Vector3.up * definition.spawnOffset.y,
-                spawn.rotation, Vector3.zero, depot.NetworkHQ, null, 1f, true, owner);
+                spawn.rotation, Vector3.zero, depot.attachedUnit.NetworkHQ, null, 1f, true, owner);
             if (vehicle == null) return null;
 
             if (driveOut)
@@ -355,6 +444,7 @@ namespace PlayableVehicles
             }
             foreach (GroundVehicle vehicle in _deadBuyers)
             {
+                _paid.Remove(vehicle);
                 _buyers.Remove(vehicle);
                 _buyerKeys.Remove(vehicle);
             }
@@ -369,6 +459,7 @@ namespace PlayableVehicles
             }
             foreach (Ship ship in _deadShipBuyers)
             {
+                _paid.Remove(ship);
                 _shipBuyers.Remove(ship);
                 _shipBuyerKeys.Remove(ship);
             }
@@ -383,6 +474,10 @@ namespace PlayableVehicles
             _buyerKeys.Clear();
             _shipBuyers.Clear();
             _shipBuyerKeys.Clear();
+            _deadBuyers.Clear();
+            _deadShipBuyers.Clear();
+            _paid.Clear();
+            _nextRoster.Clear();
         }
     }
 }

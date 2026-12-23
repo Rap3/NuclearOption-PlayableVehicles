@@ -26,7 +26,7 @@ namespace PlayableVehicles
 
         public static void SendExit(uint buildingId)
         {
-            _pending = null;
+            if (_pending == buildingId) _pending = null;
             if (!NetBridge.IsClientOnly) return;
             NetBridge.SendToServer(new PvBuildingExitRequest { BuildingId = buildingId }, Channel.Reliable);
         }
@@ -40,7 +40,8 @@ namespace PlayableVehicles
             if (message.Reply == PvReply.Granted)
             {
                 bool alreadyActive = BuildingSession.IsActive && (object)current != null && current.persistentID.Id == message.BuildingId;
-                if (!matchesPending && !alreadyActive)
+                if (alreadyActive) return;
+                if (!matchesPending)
                 {
                     SendExit(message.BuildingId);
                     return;
@@ -69,9 +70,15 @@ namespace PlayableVehicles
             }
         }
 
-        public static void OnDisconnected()
+        public static void ResetMission()
         {
             _pending = null;
+            _nextInputTime = 0f;
+        }
+
+        public static void OnDisconnected()
+        {
+            ResetMission();
             if (BuildingSession.IsActive && BuildingSession.IsClientDriver) BuildingSession.EndFromHost("Disconnected from host");
         }
 
@@ -126,10 +133,8 @@ namespace PlayableVehicles
             public Building Building;
             public BuildingDriver Driver;
             public float LastInputTime;
-            public float NextInputAt;
             public float NextEchoTime;
-            public bool HasInputSeq;
-            public ushort LastInputSeq;
+            public RemoteInput Input;
             public PvStationAmmo[] AmmoSent;
             public PvStationAmmo[] AmmoBuild;
             public int AmmoSentCount;
@@ -139,7 +144,6 @@ namespace PlayableVehicles
         }
 
         private const float InputTimeout = 5f;
-        private const float MinInputInterval = 0.03f;
         private const float MinEnterInterval = 0.4f;
         private const float EchoInterval = 0.2f;
 
@@ -160,6 +164,13 @@ namespace PlayableVehicles
         public static void OnEnter(INetworkPlayer connection, PvBuildingEnterRequest message)
         {
             if (connection == null || connection.IsHost) return;
+            Session existing = Find(connection);
+            if (existing != null && existing.Building != null && !existing.Building.disabled
+                && existing.Driver != null && existing.Building.persistentID.Id == message.BuildingId)
+            {
+                Reply(connection, message.BuildingId, PvReply.Granted);
+                return;
+            }
             float now = Time.unscaledTime;
             if (_nextEnterAt.TryGetValue(connection, out float readyAt) && now < readyAt)
             {
@@ -176,23 +187,31 @@ namespace PlayableVehicles
                 return;
             }
 
-            Session existing = Find(connection);
             if (existing != null) End(existing, false);
 
-            BuildingDriver driver = building.gameObject.AddComponent<BuildingDriver>();
-            driver.Init(building, BuildingDriver.DriveMode.ServerForClient);
-            BuildingSession.ActiveDrivers.Add(driver);
-            ControlRegistry.Add(building);
-            KillCredit.Begin(building, player);
-
-            _sessions.Add(new Session
+            var session = new Session
             {
                 Connection = connection,
                 Player = player,
                 Building = building,
-                Driver = driver,
                 LastInputTime = now,
-            });
+            };
+            try
+            {
+                session.Driver = building.gameObject.AddComponent<BuildingDriver>();
+                session.Driver.Init(building, BuildingDriver.DriveMode.ServerForClient);
+                BuildingSession.ActiveDrivers.Add(session.Driver);
+                ControlRegistry.Add(building);
+                KillCredit.Begin(building, player);
+                _sessions.Add(session);
+            }
+            catch (Exception e)
+            {
+                ModLog.Error("Remote emplacement init failed: " + e);
+                End(session, false);
+                Reply(connection, message.BuildingId, PvReply.Destroyed);
+                return;
+            }
             Reply(connection, message.BuildingId, PvReply.Granted);
         }
 
@@ -206,17 +225,8 @@ namespace PlayableVehicles
         {
             Session s = Find(connection);
             if (s == null || s.Building == null || s.Building.persistentID.Id != message.BuildingId) return;
+            if (!RemoteInput.Valid(message) || !s.Input.Accept(message.Seq, Time.unscaledTime, out _)) return;
             s.LastInputTime = Time.unscaledTime;
-            if (Time.unscaledTime < s.NextInputAt) return;
-            s.NextInputAt = Time.unscaledTime + MinInputInterval;
-
-            if (s.HasInputSeq)
-            {
-                int delta = unchecked((short)(message.Seq - s.LastInputSeq));
-                if (delta <= 0) return;
-            }
-            s.HasInputSeq = true;
-            s.LastInputSeq = message.Seq;
             s.Driver.ApplyRemoteInput(message);
 
             if (Time.unscaledTime >= s.NextEchoTime)
@@ -270,11 +280,12 @@ namespace PlayableVehicles
             if (s.Driver != null)
             {
                 BuildingSession.ActiveDrivers.Remove(s.Driver);
-                s.Driver.Weapons.Release();
+                s.Driver.enabled = false;
+                Plugin.Cleanup("Remote emplacement weapons", s.Driver.Weapons.Release);
                 UnityEngine.Object.Destroy(s.Driver);
             }
             ControlRegistry.Remove(b);
-            KillCredit.End(b);
+            Plugin.Cleanup("Remote emplacement credit", () => KillCredit.End(b));
             if (notifyClient && s.Connection != null && (object)b != null) Reply(s.Connection, b.persistentID.Id, PvReply.Ended);
         }
 
@@ -288,7 +299,6 @@ namespace PlayableVehicles
     {
         private const float SendInterval = 1f / 15f;
         private const float KeepAliveInterval = 0.4f;
-        private const float AimDeltaSqr = 0.01f;
         private const float StaleTimeout = 1f;
 
         private sealed class SentAim
@@ -331,15 +341,15 @@ namespace PlayableVehicles
 
         private static void Broadcast(Building b, BuildingWeapons w, INetworkPlayer exclude)
         {
-            if (b == null || b.disabled || w == null || w.Selected < 0) return;
+            if (!NetBridge.HasObserver(exclude) || b == null || b.disabled || w == null || w.Selected < 0) return;
             uint id = b.persistentID.Id;
             byte station = (byte)Mathf.Clamp(w.Selected, 0, 255);
             GlobalPosition aim = w.AimPoint.ToGlobalPosition();
             float now = Time.unscaledTime;
             if (_sent.TryGetValue(id, out SentAim prev)
                 && prev.Station == station
-                && (aim - prev.Aim).sqrMagnitude < AimDeltaSqr
-                && now < prev.KeepAliveAt)
+                && now < prev.KeepAliveAt
+                && AimReplication.Unchanged((aim - prev.Aim).sqrMagnitude, (w.AimPoint - b.transform.position).sqrMagnitude))
             {
                 return;
             }

@@ -158,16 +158,9 @@ namespace PlayableVehicles
         {
             _rows.Clear();
             var ids = new HashSet<string>(Keys);
-            for (int i = 0, count = VehicleShop.Catalog?.Count ?? 0; i < count; i++)
+            foreach (UnitCapabilities profile in CapabilityCatalog.Refresh(Encyclopedia.i, true))
             {
-                if (VehicleShop.TryGet(i, out VehicleDefinition unit))
-                    Add(unit, VehicleDriver.IsStaticDefinition(unit) ? "Static emplacement" : "Ground / " + unit.vehicleType,
-                        VehicleShop.BasePrice(unit), ids);
-            }
-            for (int i = 0, count = ShipShop.Catalog?.Count ?? 0; i < count; i++)
-            {
-                if (ShipShop.TryGet(i, out ShipDefinition unit))
-                    Add(unit, "Naval / " + unit.shipType, ShipShop.BasePrice(unit), ids);
+                if (profile.Supported) Add(profile.Definition, profile.Category, profile.BasePrice, ids);
             }
             _rows.Sort((first, second) => Keys.Compare(first.Name, second.Name));
             _categories = new[] { "All categories" }.Concat(_rows.Select(row => row.Category).Distinct().OrderBy(name => name)).ToArray();

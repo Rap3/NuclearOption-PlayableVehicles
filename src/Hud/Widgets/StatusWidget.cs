@@ -41,7 +41,7 @@ namespace PlayableVehicles
             _gauge = GameHudParts.Fuel(root);
             if (_gauge != null)
             {
-                _gauge.Root.anchoredPosition = _gauge.Offset;
+                _gauge.Root.anchoredPosition = Vector2.zero;
                 if (_gauge.Label != null) _gauge.Label.text = "HULL";
                 _gaugeGradient = ThemeGradient();
             }
@@ -112,7 +112,7 @@ namespace PlayableVehicles
             labelRect.offsetMin = new Vector2(LabelIndent, 0f);
             labelRect.offsetMax = new Vector2(-6f, 0f);
             _logisticsLabel.alignment = TextAlignmentOptions.MidlineLeft;
-            _logisticsLabel.enableWordWrapping = false;
+            _logisticsLabel.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             _logisticsLabel.overflowMode = TextOverflowModes.Ellipsis;
             _logistics.SetActive(false);
         }
@@ -204,29 +204,22 @@ namespace PlayableVehicles
         }
 
         private const float GaugeGap = 16f;
-        private readonly Vector3[] _arcCorners = new Vector3[4];
-
         private const float MaxGaugeShift = 200f;
         private const float ArcHalfWidth = 14f;
-        private bool _gaugePlaced;
 
-        private const float GaugeSettleTime = 0.5f;
-        private float _gaugeShownAt = -1f;
+        public static Vector2 GaugePosition(float speedRight, float localX, float scale)
+            => new Vector2(Mathf.Clamp(speedRight + GaugeGap + ArcHalfWidth - localX * scale, 0f, MaxGaugeShift), 0f);
 
         private void KeepGaugeClear(HudContext context)
         {
-            if (_gaugePlaced || float.IsNaN(context.SpeedBoxRight)) return;
-            if (_gaugeShownAt < 0f) _gaugeShownAt = Time.unscaledTime;
-            if (Time.unscaledTime - _gaugeShownAt < GaugeSettleTime) return;
-            _gaugePlaced = true;
+            if (float.IsNaN(context.SpeedBoxRight)) return;
             Graphic marker = _gauge.Label != null ? (Graphic)_gauge.Label : _gauge.Pointer;
             if (marker == null) return;
-            marker.rectTransform.GetWorldCorners(_arcCorners);
-            float arcCenter = ((_arcCorners[0].x + _arcCorners[2].x) * 0.5f - Screen.width * 0.5f) / context.ScaleFactor;
-            float shift = Mathf.Clamp(context.SpeedBoxRight + GaugeGap + ArcHalfWidth - arcCenter, 0f, MaxGaugeShift);
-            ModLog.Info("Hull gauge: arc at " + arcCenter.ToString("F0") + ", speed box right edge "
-                + context.SpeedBoxRight.ToString("F0") + ", shift " + shift.ToString("F0"));
-            if (shift > 0.5f) _gauge.Root.anchoredPosition += new Vector2(shift, 0f);
+            RectTransform root = _gauge.Root;
+            RectTransform label = marker.rectTransform;
+            float localX = root.InverseTransformPoint(label.TransformPoint(label.rect.center)).x;
+            Vector2 target = GaugePosition(context.SpeedBoxRight, localX, root.localScale.x);
+            if ((root.anchoredPosition - target).sqrMagnitude > 0.01f) root.anchoredPosition = target;
         }
 
         private void RefreshGauge(float level)

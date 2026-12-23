@@ -4,29 +4,24 @@ namespace PlayableVehicles
 {
     internal sealed class CameraShake
     {
-        private const float RecoilMaxDegrees = 15f;
         private const float PositionPerDegree = 0.012f;
         private const float MaxPositionOffset = 0.3f;
 
         private Unit _vehicle;
         private float _trauma;
         private float _time;
-        private Vector3 _recoil;
-        private Vector3 _recoilVel;
-        private Vector3 _recoilImpulse;
+        private CameraRecoil _recoil;
         private int[] _ammo = new int[0];
 
         public float Trauma => _trauma;
-        public float RecoilDegrees => _recoil.magnitude * Mathf.Rad2Deg;
+        public float RecoilDegrees => Mathf.Abs(_recoil.Angle) * Mathf.Rad2Deg;
 
         public void Attach(Unit vehicle)
         {
             _vehicle = vehicle;
             _trauma = 0f;
             _time = 0f;
-            _recoil = Vector3.zero;
-            _recoilVel = Vector3.zero;
-            _recoilImpulse = Vector3.zero;
+            _recoil = default;
             RememberAmmo();
         }
 
@@ -34,9 +29,7 @@ namespace PlayableVehicles
         {
             _vehicle = null;
             _trauma = 0f;
-            _recoil = Vector3.zero;
-            _recoilVel = Vector3.zero;
-            _recoilImpulse = Vector3.zero;
+            _recoil = default;
             _ammo = new int[0];
         }
 
@@ -84,7 +77,7 @@ namespace PlayableVehicles
             if (strength <= 0f) return;
             float omega = Mathf.Sqrt(Mathf.Max(ModConfig.RecoilStiffness.Value, 1f));
             float peakRad = strength * ModConfig.RecoilImpulse.Value * Mathf.Deg2Rad;
-            _recoilImpulse += new Vector3(-peakRad * omega, 0f, 0f);
+            _recoil.Kick(-peakRad * omega);
         }
 
         public void Tick(float dt, float fovRatio, out Quaternion rotation, out Vector3 position)
@@ -104,31 +97,60 @@ namespace PlayableVehicles
                 offset = new Vector3(2f * meters * nx, 2f * meters * ny, 0f);
             }
 
-            Vector3 recoil = UpdateRecoil(dt);
+            angles.x += _recoil.Step(dt, ModConfig.RecoilStiffness.Value, ModConfig.RecoilViscosity.Value) * Mathf.Rad2Deg;
             float scale = Mathf.Sqrt(Mathf.Clamp(fovRatio, 0.01f, 1f));
-            rotation = Quaternion.Euler((angles + recoil * Mathf.Rad2Deg) * scale);
+            rotation = Quaternion.Euler(angles * scale);
             position = offset * scale;
 
             _trauma = Mathf.Clamp01(_trauma - ModConfig.ShakeFadeout.Value * dt);
             _time += ModConfig.ShakeSpeed.Value * dt;
             if (_time > 1e5f) _time = 0f;
         }
+    }
 
-        private Vector3 UpdateRecoil(float dt)
+    internal struct CameraRecoil
+    {
+        private float _velocity;
+        public float Angle { get; private set; }
+
+        public void Kick(float impulse) => _velocity += impulse;
+
+        public float Step(float dt, float stiffness, float damping)
         {
-            float k = Mathf.Max(ModConfig.RecoilStiffness.Value, 1f);
-            float c = Mathf.Max(ModConfig.RecoilViscosity.Value, 0f);
-            _recoilVel += (-k * _recoil - c * _recoilVel) * dt;
-            _recoilVel += _recoilImpulse;
-            _recoilImpulse = Vector3.zero;
-            _recoil += _recoilVel * dt;
-            float maxRad = RecoilMaxDegrees * Mathf.Deg2Rad;
-            if (_recoil.sqrMagnitude > maxRad * maxRad)
+            if (dt <= 0f || (Angle == 0f && _velocity == 0f)) return Angle;
+            float half = damping * 0.5f;
+            float discriminant = half * half - stiffness;
+            float a, b;
+            if (discriminant > 0.0001f)
             {
-                _recoil = _recoil.normalized * maxRad;
-                _recoilVel = Vector3.zero;
+                float root = Mathf.Sqrt(discriminant);
+                float slow = Mathf.Exp((-half + root) * dt);
+                float fast = Mathf.Exp((-half - root) * dt);
+                a = (slow + fast) * 0.5f;
+                b = (slow - fast) / (2f * root);
             }
-            return _recoil;
+            else if (discriminant < -0.0001f)
+            {
+                float omega = Mathf.Sqrt(-discriminant);
+                float decay = Mathf.Exp(-half * dt);
+                a = decay * Mathf.Cos(omega * dt);
+                b = decay * Mathf.Sin(omega * dt) / omega;
+            }
+            else
+            {
+                a = Mathf.Exp(-half * dt);
+                b = a * dt;
+            }
+            float next = a * Angle + b * (_velocity + half * Angle);
+            _velocity = a * _velocity - b * (stiffness * Angle + half * _velocity);
+            const float limit = 15f * Mathf.Deg2Rad;
+            Angle = Mathf.Clamp(next, -limit, limit);
+            if (Angle != next) _velocity = 0f;
+            if (Mathf.Abs(Angle) < 1e-7f && Mathf.Abs(_velocity) < 1e-6f)
+            {
+                Angle = _velocity = 0f;
+            }
+            return Angle;
         }
     }
 }

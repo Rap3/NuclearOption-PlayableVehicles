@@ -108,7 +108,7 @@ namespace PlayableVehicles
                 Notify(replyTo, "Cannot deploy FOB while slung");
                 return;
             }
-            if (truck.rb != null && !truck.rb.isKinematic && truck.rb.velocity.magnitude > MaxDeploySpeed)
+            if (truck.rb != null && !truck.rb.isKinematic && truck.rb.linearVelocity.magnitude > MaxDeploySpeed)
             {
                 Notify(replyTo, "Stop the truck to deploy FOB");
                 return;
@@ -280,7 +280,7 @@ namespace PlayableVehicles
                 Unit u = all[i];
                 if (u == null || u.disabled) continue;
                 float d2 = (u.transform.position - pos).sqrMagnitude;
-                if ((u is Building || u is VehicleDepot) && d2 < structSqr) return true;
+                if ((u is Building || PurchasePoint.DepotFor(u) != null) && d2 < structSqr) return true;
                 if (u.NetworkHQ != null && u.NetworkHQ != ownHq && d2 < enemySqr) return true;
             }
             return false;

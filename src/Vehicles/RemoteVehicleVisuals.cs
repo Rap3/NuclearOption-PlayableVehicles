@@ -11,6 +11,7 @@ namespace PlayableVehicles
         private const float HideRange = 1800f;
 
         private GroundVehicle _vehicle;
+        private GroundAiDriver _ai;
         private DriveSpec _spec;
         private WheeledSpec _wheeled;
         private TankSpec _tank;
@@ -34,16 +35,11 @@ namespace PlayableVehicles
         private void Awake()
         {
             _vehicle = GetComponent<GroundVehicle>();
+            _ai = GetComponent<GroundAiDriver>();
             _spec = _vehicle != null ? DriveSpec.For(_vehicle) : null;
             _wheeled = _spec as WheeledSpec;
             _tank = _spec as TankSpec;
-            if (_wheeled != null)
-            {
-                int steered = Mathf.Clamp(_wheeled.SteeredAxles, 1, Mathf.Max(1, _wheeled.AxleZ.Length - 1));
-                float rear = 0f;
-                for (int a = steered; a < _wheeled.AxleZ.Length; a++) rear += _wheeled.AxleZ[a];
-                _pivotZ = rear / Mathf.Max(1, _wheeled.AxleZ.Length - steered);
-            }
+            if (_wheeled != null) _pivotZ = _wheeled.SteeringPivot();
         }
 
         public void Suspend()
@@ -57,14 +53,13 @@ namespace PlayableVehicles
 
         private bool ShouldShow()
         {
-            if (_spec == null || _vehicle == null || _vehicle.disabled || _vehicle.IsSlung()) return false;
-            GroundAiDriver ai = _vehicle.GetComponent<GroundAiDriver>();
-            if (ai != null && ai.Active) return false;
+            if (_spec == null || _vehicle == null || _vehicle.disabled || (_ai != null && _ai.Active)) return false;
             if (VehicleSession.IsActive && VehicleSession.Vehicle == _vehicle) return false;
             CameraStateManager camera = SceneSingleton<CameraStateManager>.i;
             if (camera == null) return false;
             float range = _active ? HideRange : ShowRange;
-            return (camera.transform.position - _vehicle.transform.position).sqrMagnitude < range * range;
+            return (camera.transform.position - _vehicle.transform.position).sqrMagnitude < range * range
+                && !_vehicle.IsSlung();
         }
 
         private void FixedUpdate()
@@ -151,7 +146,7 @@ namespace PlayableVehicles
             if (Mathf.Abs(_speed) < 1f || Mathf.Abs(_yawRate) < 0.01f) return 0f;
             float radius = _speed / _yawRate;
             float x = side == 0 ? -_wheeled.TrackHalf : _wheeled.TrackHalf;
-            float angle = Mathf.Atan((_wheeled.AxleZ[axle] - _pivotZ) / (radius - x)) * Mathf.Rad2Deg;
+            float angle = _wheeled.WheelAngle(axle, x, _pivotZ, radius) * Mathf.Rad2Deg;
             return Mathf.Clamp(angle, -_wheeled.MaxSteerDeg * 1.3f, _wheeled.MaxSteerDeg * 1.3f);
         }
     }

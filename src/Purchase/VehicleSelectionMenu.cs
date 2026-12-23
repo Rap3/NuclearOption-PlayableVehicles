@@ -27,7 +27,11 @@ namespace PlayableVehicles
             public Text PriceText;
             public RawImage Thumbnail;
             public ShowHoverText Hover;
-            public GroundVehicle Vehicle;
+            public Unit Vehicle;
+            public SaleQuote Quote;
+            public Airbase CheckedBase;
+            public float CheckAgain;
+            public bool WaterAvailable;
         }
 
         private static readonly Vector2 CardSize = new Vector2(124f, 92f);
@@ -63,7 +67,8 @@ namespace PlayableVehicles
         private static Button _sell;
         private static Button _packFob;
         private static TMP_Text _sellText;
-        private static GroundVehicle _sellTarget;
+        private static Unit _sellTarget;
+        private static float _confirmedRefund;
         private static bool _sellMode;
         private static readonly List<Entry> _sellEntries = new List<Entry>();
         private static Entry _buySelected;
@@ -123,7 +128,8 @@ namespace PlayableVehicles
                 return;
             }
             if (_builtNaval != _naval) RebuildModeCatalog();
-            if (_sell != null) _sell.gameObject.SetActive(!_naval);
+            SaleRoster.Reset();
+            if (_sell != null) _sell.gameObject.SetActive(true);
 
             _point = point;
             _sellMode = false;
@@ -176,7 +182,7 @@ namespace PlayableVehicles
                 if (spawn != null) cam.transform.position = spawn.position + Vector3.up * 2f;
                 cam.SwitchState(cam.freeState);
             }
-            if (!VanillaWindow.AnyOpen && Object.FindObjectOfType<AircraftSelectionMenu>() == null) CursorManager.SetFlag(CursorFlags.SelectionMenu, false);
+            if (!VanillaWindow.AnyOpen && Object.FindFirstObjectByType<AircraftSelectionMenu>() == null) CursorManager.SetFlag(CursorFlags.SelectionMenu, false);
             if (returnToMap) ReturnToPreviousView();
             _point = null;
             _noticeText = null;
@@ -263,13 +269,13 @@ namespace PlayableVehicles
         {
             if (_confirm.activeSelf)
             {
-                if (MenuGamepad.Confirm) ConfirmDeploy();
-                else if (MenuGamepad.Back) _confirm.SetActive(false);
+                if (MenuGamepad.Confirm) ConfirmOk();
+                else if (MenuGamepad.Back) HideConfirm();
                 return !IsOpen;
             }
             if (MenuGamepad.Back)
             {
-                Close();
+                Back();
                 return true;
             }
             if (MenuGamepad.Confirm)
@@ -277,8 +283,13 @@ namespace PlayableVehicles
                 if (_deploy.interactable) Deploy();
                 return false;
             }
-            if (MenuGamepad.NextTab) CycleTab(1);
-            else if (MenuGamepad.PreviousTab) CycleTab(-1);
+            if (InputGate.JoystickButtonDown(GameActions.Gear))
+            {
+                SetSellMode(!_sellMode);
+                return false;
+            }
+            if (MenuGamepad.NextTab && !_sellMode) CycleTab(1);
+            else if (MenuGamepad.PreviousTab && !_sellMode) CycleTab(-1);
             if (MenuGamepad.Extra) CycleDepot(1);
 
             Vector2Int step = MenuGamepad.Step();
@@ -298,7 +309,7 @@ namespace PlayableVehicles
         private static void MoveSelection(Vector2Int step)
         {
             var visible = new List<Entry>();
-            foreach (Entry entry in _entries)
+            foreach (Entry entry in _sellMode ? _sellEntries : _entries)
             {
                 if (entry.Root.activeSelf) visible.Add(entry);
             }
@@ -327,7 +338,7 @@ namespace PlayableVehicles
             GridLayoutGroup layout = _grid.GetComponent<GridLayoutGroup>();
             if (layout == null) return;
             int index = 0;
-            foreach (Entry entry in _entries)
+            foreach (Entry entry in _sellMode ? _sellEntries : _entries)
             {
                 if (entry == _selected) break;
                 if (entry.Root.activeSelf) index++;
@@ -353,6 +364,7 @@ namespace PlayableVehicles
             _playerName.text = player.GetDisplayName(PlayerNameContext.Other);
             _rank.text = string.Format("Rank {0}", player.PlayerRank);
             _funds.text = UnitConverter.ValueReading(player.Allocation);
+            SaleRoster.Refresh(player, _point, _naval, _sellMode);
             _depotName.text = DepotName(_point);
 
             _factionLabel.text = hq.faction.factionExtendedName;
@@ -361,7 +373,16 @@ namespace PlayableVehicles
             _warheads.text = hq.GetWarheadStockpile().ToString();
             if (_factionLogo != null) _factionLogo.sprite = hq.faction.factionColorLogo;
 
-            if (_sellMode) SyncSellEntries(player);
+            if (_sellMode)
+            {
+                SyncSellEntries();
+                if (_confirm.activeSelf && (_sellTarget == null || _sellTarget.disabled || _selected?.Vehicle != _sellTarget ||
+                    _selected.Quote.Status != VehicleShop.Result.ReadyToSell || _selected.Price != _confirmedRefund))
+                {
+                    HideConfirm();
+                    ShowNotice("Sale details changed. Review before confirming.");
+                }
+            }
             foreach (Entry entry in _sellMode ? _sellEntries : _entries)
             {
                 if (!_sellMode)
@@ -373,7 +394,7 @@ namespace PlayableVehicles
                         if (entry.PriceText != null) entry.PriceText.text = UnitConverter.ValueReading(price);
                     }
                 }
-                bool available = _sellMode ? entry.Vehicle != null && !entry.Vehicle.disabled : Availability(player, entry, out _) == null;
+                bool available = _sellMode ? entry.Quote.Status == VehicleShop.Result.ReadyToSell : Availability(player, entry, out _) == null;
                 Color color = available ? Color.white : Color.grey;
                 bool active = entry == _selected;
                 entry.Icon.color = color;
@@ -402,37 +423,22 @@ namespace PlayableVehicles
             }
 
             UpdateDetails(player);
-            UpdateSell(player);
+            UpdateSell();
             FitStats();
         }
 
-        private static List<GroundVehicle> SellCandidates(Player player)
-        {
-            var list = new List<GroundVehicle>();
-            if (_point == null || _point.Anchor == null || player == null) return list;
-            Vector3 anchor = _point.Anchor.position;
-            foreach (Unit unit in UnitRegistry.allUnits)
-            {
-                if (!(unit is GroundVehicle vehicle) || vehicle.disabled || vehicle.Networkowner != player || vehicle.NetworkHQ != player.HQ) continue;
-                if (VehicleSession.IsActive && vehicle == VehicleSession.Vehicle) continue;
-                if (_point.InSellRange(vehicle.transform.position)) list.Add(vehicle);
-            }
-            list.Sort((a, b) => (a.transform.position - anchor).sqrMagnitude.CompareTo((b.transform.position - anchor).sqrMagnitude));
-            return list;
-        }
-
-        private static void UpdateSell(Player player)
+        private static void UpdateSell()
         {
             if (_sell == null) return;
-            if (_sellMode)
+            _sell.interactable = true;
+            if (_sellText != null)
             {
-                _sell.interactable = true;
-                if (_sellText != null) _sellText.text = "BUY VEHICLE";
-                return;
+                string slots = SaleRoster.Total < 0 ? "" : "  " + SaleRoster.Total + "/" + VehicleAccess.MaxVehiclesPerPlayer;
+                _sellText.text = (_sellMode ? "BUY" : "SELL") + (_naval ? " SHIP" : " VEHICLE") + slots;
+                _sellText.enableAutoSizing = true;
+                _sellText.fontSizeMin = 11f;
+                _sellText.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             }
-            int count = SellCandidates(player).Count;
-            _sell.interactable = count > 0;
-            if (_sellText != null) _sellText.text = count > 1 ? "SELL VEHICLE (" + count + ")" : "SELL VEHICLE";
             if (_packFob != null) _packFob.gameObject.SetActive(!_sellMode && _point != null && _point.IsFob);
         }
 
@@ -447,6 +453,7 @@ namespace PlayableVehicles
             if (_sellMode == sell) return;
             HideConfirm();
             _sellMode = sell;
+            SaleRoster.Reset();
             if (_tabsRow != null) _tabsRow.SetActive(!sell);
             ApplyModeLabels();
             if (sell)
@@ -454,8 +461,7 @@ namespace PlayableVehicles
                 _buySelected = _selected;
                 foreach (Entry entry in _entries) entry.Root.SetActive(false);
                 _selected = null;
-                if (GameManager.GetLocalPlayer(out Player player)) SyncSellEntries(player);
-                Show(_sellEntries.Count > 0 ? _sellEntries[0] : null, true);
+                Show(null, true);
             }
             else
             {
@@ -476,51 +482,65 @@ namespace PlayableVehicles
             if (_infoLabel2 != null) _infoLabel2.text = _sellMode ? "Ammo :\n\n" : "Cooldown :\n\n";
         }
 
-        private static void SyncSellEntries(Player player)
+        private static void SyncSellEntries()
         {
-            List<GroundVehicle> vehicles = SellCandidates(player);
-            bool same = vehicles.Count == _sellEntries.Count;
-            for (int i = 0; same && i < vehicles.Count; i++) same = _sellEntries[i].Vehicle == vehicles[i];
-            if (same)
+            var rows = new List<(Unit unit, SaleQuote quote)>();
+            if (SaleRoster.Quotes != null)
             {
-                foreach (Entry entry in _sellEntries) SetSellPrice(entry);
-                return;
+                foreach (SaleQuote quote in SaleRoster.Quotes)
+                {
+                    if (!UnitRegistry.TryGetUnit(new PersistentID { Id = quote.Id }, out Unit unit) ||
+                        unit == null || unit.disabled || unit.definition == null ||
+                        !(_naval ? unit is Ship : unit is GroundVehicle)) continue;
+                    rows.Add((unit, quote));
+                }
             }
 
-            GroundVehicle selected = _selected != null ? _selected.Vehicle : null;
-            ClearSellEntries();
+            rows.Sort((a, b) => a.quote.Id.CompareTo(b.quote.Id));
+            bool same = rows.Count == _sellEntries.Count;
+            for (int i = 0; same && i < rows.Count; i++)
+                same = _sellEntries[i].Vehicle == rows[i].unit;
+            Unit selected = _selected?.Vehicle;
+            if (!same) ClearSellEntries();
             Entry keep = null;
-            foreach (GroundVehicle vehicle in vehicles)
+            for (int i = 0; i < rows.Count; i++)
             {
-                if (!(vehicle.definition is VehicleDefinition definition) || _buttonPrefab == null) continue;
-                Entry entry = CreateButton(_buttonPrefab, _grid, definition);
+                var (unit, quote) = rows[i];
+                Entry entry = same ? _sellEntries[i] : CreateButton(_buttonPrefab, _grid, unit.definition);
                 if (entry == null) continue;
-                entry.Vehicle = vehicle;
-                entry.Root.name = "SellButton_" + definition.unitName;
-                SetSellPrice(entry);
-                _sellEntries.Add(entry);
-                if (vehicle == selected) keep = entry;
+                if (!same)
+                {
+                    entry.Vehicle = unit;
+                    entry.Root.name = "SellButton_" + quote.Id;
+                    _sellEntries.Add(entry);
+                }
+                bool statusChanged = same && entry == _selected && entry.Quote.Status != quote.Status;
+                entry.Quote = quote;
+                if (statusChanged) Show(entry, true);
+                entry.Price = quote.Refund;
+                string price = "+" + UnitConverter.ValueReading(quote.Refund);
+                bool ready = quote.Status == VehicleShop.Result.ReadyToSell;
+                if (entry.PriceText != null) entry.PriceText.text = ready ? price : "LOCKED";
+                if (entry.Hover != null) entry.Hover.SetText(entry.Definition.unitName + "\n" +
+                    (ready ? price : VehicleShop.Describe(quote.Status, entry.Definition as VehicleDefinition)));
+                if (unit == selected) keep = entry;
             }
+            if (same) return;
             RebuildLayout();
-            if (keep != null) _selected = keep;
-            else Show(_sellEntries.Count > 0 ? _sellEntries[0] : null, true);
-        }
-
-        private static void SetSellPrice(Entry entry)
-        {
-            entry.Price = VehicleShop.Refund(entry.Vehicle);
-            if (entry.PriceText != null) entry.PriceText.text = "+" + UnitConverter.ValueReading(entry.Price);
-            if (entry.Hover != null) entry.Hover.SetText(entry.Definition.unitName + "\nRefund " + UnitConverter.ValueReading(entry.Price));
+            Show(keep ?? _sellEntries.Find(e => e.Quote.Status == VehicleShop.Result.ReadyToSell)
+                ?? (_sellEntries.Count > 0 ? _sellEntries[0] : null), true);
         }
 
         private static void ClearSellEntries()
         {
             foreach (Entry entry in _sellEntries)
             {
-                if (entry.Root != null) Object.Destroy(entry.Root);
+                if (entry.Root == null) continue;
+                entry.Root.SetActive(false);
+                Object.Destroy(entry.Root);
             }
             _sellEntries.Clear();
-            if (_selected != null && _selected.Vehicle != null) _selected = null;
+            if (_selected != null && !ReferenceEquals(_selected.Vehicle, null)) _selected = null;
         }
 
         private static void UpdateSellDetails(Player player)
@@ -529,55 +549,67 @@ namespace PlayableVehicles
             _insufficientFunds?.SetActive(false);
             _insufficientRank?.SetActive(false);
             _deployText.text = "SELL >";
-            GroundVehicle vehicle = _selected != null ? _selected.Vehicle : null;
+            Unit vehicle = _selected?.Vehicle;
+            string radius = UnitConverter.DistanceReading(_point.SaleRadius(_naval));
             if (vehicle == null || vehicle.disabled)
             {
                 _vehicleName.text = "";
-                _description.text = "No vehicles to sell here. Bring a vehicle you bought within "
-                    + UnitConverter.DistanceReading(_point != null ? _point.SellRadius : 0f) + " of " + (_point != null ? _point.Name : "the base")
-                    + " and leave it there.";
+                _description.text = !ClientLink.HostCompatible ? "Compatible host required"
+                    : SaleRoster.Quotes == null ? "Checking purchases..."
+                    : SaleRoster.Quotes.Length > 0 ? "Waiting for vehicle data..."
+                    : (_naval ? "No ships" : "No ground vehicles") + " owned in this faction.\n"
+                        + "Park within " + radius + " of " + _point.Name + " and exit to sell.";
                 _priceValue.text = _typeValue.text = _remainingValue.text = _infoValue1.text = _infoValue2.text = "-";
                 _deploy.interactable = false;
                 return;
             }
 
-            if (!(_selected.Definition is VehicleDefinition definition)) return;
-            float refund = _selected.Price;
+            UnitDefinition definition = _selected.Definition;
+            SaleQuote quote = _selected.Quote;
+            bool ready = quote.Status == VehicleShop.Result.ReadyToSell;
             _vehicleName.text = definition.unitName;
-            _description.text = "Bought for " + UnitConverter.ValueReading(VehicleShop.Price(definition)) + ", "
-                + UnitConverter.DistanceReading(_point != null && _point.Anchor != null ? Vector3.Distance(vehicle.transform.position, _point.Anchor.position) : 0f)
-                + " from " + (_point != null ? _point.Name : "the base") + "\n" + definition.description;
-            _priceValue.text = "+" + UnitConverter.ValueReading(refund);
-            _typeValue.text = TypeName(definition.vehicleType) + (VehicleDriver.IsStaticDefinition(definition) ? " (STATIC)" : "");
-            _remainingValue.text = UnitConverter.ValueReading(player.Allocation + refund);
-            _infoValue1.text = string.Format("{0:F0}%", VehicleShop.HullHealth(vehicle) * 100f);
-            _infoValue2.text = string.Format("{0:F0}%", VehicleShop.AmmoShare(vehicle) * 100f);
-            _deploy.interactable = true;
+            Transform anchor = _point.SaleAnchor(_naval);
+            Vector3 delta = anchor != null ? vehicle.transform.position - anchor.position : Vector3.zero;
+            if (_naval) delta.y = 0f;
+            _description.text = (ready ? "" : "<color=#FF8080>" + VehicleShop.Describe(quote.Status, definition as VehicleDefinition) + "</color>\n")
+                + UnitConverter.DistanceReading(delta.magnitude) + " from " + _point.Name + " · Sell radius " + radius + "\n" + definition.description;
+            _priceValue.text = "+" + UnitConverter.ValueReading(quote.Refund);
+            _typeValue.text = UnitTypeName(definition);
+            _remainingValue.text = UnitConverter.ValueReading(player.Allocation + quote.Refund);
+            _infoValue1.text = quote.Hull + "%";
+            _infoValue2.text = quote.Ammo + "%";
+            if (ready && _noticeText != null && Time.unscaledTime < _noticeUntil)
+                _description.text = "<color=#FFCC80>" + _noticeText + "</color>\n" + _description.text;
+            _deploy.interactable = ready && !PurchaseClient.SalePending;
+            _deployText.text = PurchaseClient.SalePending ? "SELLING..." : ready ? "SELL >" : "UNAVAILABLE";
         }
 
         private static void Sell()
         {
-            GroundVehicle vehicle = _selected != null ? _selected.Vehicle : null;
-            if (vehicle == null || vehicle.disabled || !GameManager.GetLocalPlayer(out Player player)) return;
+            Unit vehicle = _selected?.Vehicle;
+            if (PurchaseClient.SalePending || vehicle == null || vehicle.disabled || _selected.Quote.Status != VehicleShop.Result.ReadyToSell ||
+                !GameManager.GetLocalPlayer(out Player player)) return;
             _sellTarget = vehicle;
-            float refund = VehicleShop.Refund(vehicle);
+            _confirmedRefund = _selected.Price;
             _confirmTitle.text = "Sell " + _selected.Definition.unitName + " ?";
-            _confirmValues.text = UnitConverter.ValueReading(player.Allocation) + " \n+" + UnitConverter.ValueReading(refund)
-                + " \n\n" + UnitConverter.ValueReading(player.Allocation + refund);
+            _confirmValues.text = UnitConverter.ValueReading(player.Allocation) + " \n+" + UnitConverter.ValueReading(_confirmedRefund)
+                + " \n\n" + UnitConverter.ValueReading(player.Allocation + _confirmedRefund);
             _confirm.SetActive(true);
             _confirm.transform.SetAsLastSibling();
         }
 
         private static void ConfirmOk()
         {
-            if (_sellTarget == null)
+            if (!_confirm.activeSelf) return;
+            if (!_sellMode)
             {
                 ConfirmDeploy();
                 return;
             }
-            GroundVehicle vehicle = _sellTarget;
+            Unit vehicle = _sellTarget;
             HideConfirm();
-            if (vehicle != null && !vehicle.disabled) PurchaseClient.Sell(_point, vehicle);
+            if (vehicle != null && !vehicle.disabled && _selected?.Vehicle == vehicle)
+                PurchaseClient.Sell(_point, vehicle, _confirmedRefund);
             Refresh();
         }
 
@@ -590,6 +622,7 @@ namespace PlayableVehicles
         private static string Availability(Player player, Entry entry, out bool restricted)
         {
             restricted = true;
+            if (SaleRoster.Full) return "Vehicle limit reached. Sell a vehicle in GRD or a ship in NVL.";
             if (entry.Definition is ShipDefinition ship)
             {
                 if (!ShipShop.IsNavalBase(_point != null ? _point.Airbase : null, player.HQ)) return "Ships cannot be purchased at this base";
@@ -597,7 +630,24 @@ namespace PlayableVehicles
                 if (shipRestriction != VehicleShop.Result.Purchased) return ShipShop.RestrictionText(shipRestriction, ship);
                 float shipCooldown = PurchaseClient.ShipCooldownRemaining(_point);
                 if (shipCooldown > 0f) return string.Format("Unavailable for {0:F0}s", Mathf.Ceil(shipCooldown));
-                if (!NavalSpots.TryFind(_point.Airbase, ship, out _, out _)) return "No clear deep water near this base";
+                if (entry == _selected)
+                {
+                    if (entry.CheckedBase != _point.Airbase || Time.unscaledTime >= entry.CheckAgain)
+                    {
+                        entry.CheckedBase = _point.Airbase;
+                        entry.CheckAgain = Time.unscaledTime + 2f;
+                        bool found = NavalSpots.TryFind(_point.Airbase, ship, out Vector3 spot, out Quaternion rotation);
+                        if (found && (_preview == null ||
+                            (_preview.transform.position - (spot + Vector3.up * ship.spawnOffset.y)).sqrMagnitude > 1f))
+                        {
+                            DestroyPreview();
+                            CreatePreview(ship, spot, rotation);
+                        }
+                        else if (!found && entry.WaterAvailable) FocusBase();
+                        entry.WaterAvailable = found;
+                    }
+                    if (!entry.WaterAvailable) return "No clear deep water near this base";
+                }
                 restricted = false;
                 if (player.Allocation < entry.Price) return "Insufficient funds";
                 return null;
@@ -857,7 +907,7 @@ namespace PlayableVehicles
             _stats.fontSizeMax = _typeLabel.fontSize * 0.8f;
             _stats.fontSizeMin = 8f;
             _stats.raycastTarget = false;
-            _stats.enableWordWrapping = false;
+            _stats.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             _stats.overflowMode = TextOverflowModes.Overflow;
         }
 
@@ -894,6 +944,7 @@ namespace PlayableVehicles
             if (entry == null)
             {
                 DestroyPreview();
+                if (_sellMode) FocusBase();
                 _weaponImageArea.SetActive(false);
                 _weaponInfoArea.SetActive(false);
                 if (_stats != null) _stats.text = "";
@@ -901,7 +952,11 @@ namespace PlayableVehicles
             }
             ShowWeapon(entry.Definition);
             ShowStats(entry.Definition);
-            if (entry.Vehicle != null) ShowVehicle(entry);
+            if (_sellMode)
+            {
+                if (entry.Vehicle != null && entry.Quote.Status == VehicleShop.Result.ReadyToSell) ShowVehicle(entry);
+                else FocusBase();
+            }
             else ShowPreview(entry.Definition);
         }
 
@@ -961,6 +1016,8 @@ namespace PlayableVehicles
             if (points.Count == 0) return;
             int index = points.IndexOf(_point);
             _point = points[((index < 0 ? 0 : index + step) % points.Count + points.Count) % points.Count];
+            SaleRoster.Reset();
+            HideConfirm();
             if (!_sellMode && _selected != null) ShowPreview(_selected.Definition);
             Refresh();
         }
@@ -984,7 +1041,7 @@ namespace PlayableVehicles
         private static void ConfirmDeploy()
         {
             _confirm.SetActive(false);
-            if (_selected == null || _point == null) return;
+            if (_sellMode || _selected == null || _point == null || !_deploy.interactable) return;
             PurchasePoint point = _point;
             UnitDefinition definition = _selected.Definition;
             if (definition is ShipDefinition ship) PurchaseClient.RequestShip(point, ship, true);
@@ -1001,11 +1058,20 @@ namespace PlayableVehicles
             Quaternion rotation = Quaternion.identity;
             if (definition is ShipDefinition ship)
             {
-                if (_point.Airbase != null && NavalSpots.TryFind(_point.Airbase, ship, out Vector3 shipSpot, out Quaternion shipRot))
+                bool found = NavalSpots.TryFind(_point.Airbase, ship, out Vector3 shipSpot, out Quaternion shipRot);
+                if (_selected != null && _selected.Definition == definition)
                 {
-                    point = shipSpot;
-                    rotation = shipRot;
+                    _selected.CheckedBase = _point.Airbase;
+                    _selected.WaterAvailable = found;
+                    _selected.CheckAgain = Time.unscaledTime + 2f;
                 }
+                if (!found)
+                {
+                    FocusBase();
+                    return;
+                }
+                point = shipSpot;
+                rotation = shipRot;
             }
             else if (definition is VehicleDefinition vehicleDef && _point.IsAirbase
                 && AirbaseSpots.TryFind(_point.Airbase, anchor, vehicleDef, out Vector3 spot, out Quaternion spotRotation))
@@ -1036,6 +1102,11 @@ namespace PlayableVehicles
                 if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
                 rotation = Quaternion.LookRotation(forward, Vector3.up);
             }
+            CreatePreview(definition, point, rotation);
+        }
+
+        private static void CreatePreview(UnitDefinition definition, Vector3 point, Quaternion rotation)
+        {
             _preview = VehiclePreview.Create(definition, point, rotation);
             if (_preview == null) return;
 
@@ -1049,11 +1120,19 @@ namespace PlayableVehicles
             }
         }
 
+        private static void FocusBase()
+        {
+            DestroyPreview();
+            Transform anchor = _point?.SaleAnchor(_naval);
+            if (anchor != null) Focus(anchor.position, 120f, anchor);
+        }
+
         private static void ShowVehicle(Entry entry)
         {
             DestroyPreview();
             Transform target = entry.Vehicle.transform;
-            Focus(target.position, VehiclePreview.ViewDistance(entry.Definition), target);
+            float height = _naval ? Mathf.Max(2f, entry.Definition.height * 0.35f) : 1.75f;
+            Focus(target.position, VehiclePreview.ViewDistance(entry.Definition), target, height);
             if (_light != null)
             {
                 _light.transform.position = target.position + Vector3.up * 20f + Vector3.forward * 10f;
